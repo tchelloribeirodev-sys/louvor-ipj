@@ -1,0 +1,201 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { TONS, ehLinhaDeAcordes, opcoesTom, transporCifra } from '../lib/transpor'
+import { CATEGORIAS, type Musica } from '../types'
+
+export interface CifraInicial { id: string; tom: string | null }
+
+interface Edicao { id: string | null; categoria: string; titulo: string; artista: string; tom: string; pdf_url: string; cifra: string }
+
+const TONS_EDICAO = [...TONS, ...TONS.map(t => t + 'm')]
+const ehSecao = (l: string) => /^\s*\[.*\]\s*$/.test(l)
+
+export default function Cifras({ lider, inicial }: { lider: boolean; inicial: CifraInicial | null }) {
+  const [musicas, setMusicas] = useState<Musica[]>([])
+  const [carregando, setCarregando] = useState(true)
+  const [selId, setSelId] = useState<string | null>(inicial?.id ?? null)
+  const [tom, setTom] = useState<string | null>(inicial?.tom ?? null)
+  const [busca, setBusca] = useState('')
+  const [filtro, setFiltro] = useState<string>('Todas')
+  const [fonte, setFonte] = useState(0.95)
+  const [ed, setEd] = useState<Edicao | null>(null)
+  const [salvando, setSalvando] = useState(false)
+  const [erro, setErro] = useState('')
+
+  const carregar = useCallback(async () => {
+    const { data, error } = await supabase.from('musicas').select('*').order('titulo')
+    if (error) setErro(error.message)
+    setMusicas((data ?? []) as Musica[])
+    setCarregando(false)
+  }, [])
+  useEffect(() => { carregar() }, [carregar])
+
+  const lista = useMemo(() => {
+    const q = busca.trim().toLowerCase()
+    return musicas.filter(m =>
+      (filtro === 'Todas' || m.categoria === filtro) && `${m.titulo} ${m.artista}`.toLowerCase().includes(q))
+  }, [musicas, busca, filtro])
+
+  // categorias da lista fixa + qualquer outra que já exista no banco
+  const categorias = useMemo(
+    () => [...new Set<string>([...CATEGORIAS, ...musicas.map(m => m.categoria).filter(Boolean)])],
+    [musicas],
+  )
+
+  const sel = musicas.find(m => m.id === selId) ?? null
+  const tomAtual = tom ?? sel?.tom ?? 'C'
+  const temSelecao = !!sel || !!ed
+
+  const abrir = (id: string) => { setSelId(id); setTom(null); setEd(null); setErro('') }
+  const voltar = () => { setSelId(null); setTom(null); setEd(null) }
+
+  const novo = () => {
+    setSelId(null)
+    setErro('')
+    setEd({ id: null, categoria: filtro !== 'Todas' ? filtro : CATEGORIAS[0], titulo: '', artista: '', tom: 'C', pdf_url: '', cifra: '' })
+  }
+  const editar = () => {
+    if (!sel) return
+    setEd({ id: sel.id, categoria: sel.categoria || CATEGORIAS[0], titulo: sel.titulo, artista: sel.artista, tom: sel.tom, pdf_url: sel.pdf_url ?? '', cifra: sel.cifra })
+  }
+
+  async function salvar() {
+    if (!ed) return
+    if (!ed.titulo.trim()) return setErro('Informe o título da música.')
+    const url = ed.pdf_url.trim()
+    if (url && !/^https?:\/\//i.test(url)) return setErro('O link do PDF deve começar com http:// ou https://')
+    setSalvando(true)
+    setErro('')
+    const campos = { categoria: ed.categoria, titulo: ed.titulo.trim(), artista: ed.artista.trim(), tom: ed.tom, cifra: ed.cifra, pdf_url: url || null }
+    const r = ed.id
+      ? await supabase.from('musicas').update(campos).eq('id', ed.id).select().single()
+      : await supabase.from('musicas').insert(campos).select().single()
+    setSalvando(false)
+    if (r.error) return setErro(r.error.message)
+    await carregar()
+    setSelId(r.data.id)
+    setTom(null)
+    setEd(null)
+  }
+
+  async function excluir() {
+    if (!sel || !confirm(`Excluir "${sel.titulo}" da biblioteca? Ela também sai dos repertórios.`)) return
+    const { error } = await supabase.from('musicas').delete().eq('id', sel.id)
+    if (error) return setErro(error.message)
+    voltar()
+    carregar()
+  }
+
+  return (
+    <div className={'split' + (temSelecao ? ' tem-sel' : '')}>
+      <section className="pane-lista">
+        <div className="head-line">
+          <h2>Músicas</h2>
+          {lider && <button className="p" onClick={novo}>+ Nova</button>}
+        </div>
+        <input
+          className="busca" type="search" placeholder="Buscar por título ou artista" aria-label="Buscar"
+          value={busca} onChange={e => setBusca(e.target.value)}
+        />
+        <div className="cats" role="tablist" aria-label="Categoria">
+          {['Todas', ...categorias].map(c => (
+            <button key={c} role="tab" aria-selected={filtro === c} className={'cat' + (filtro === c ? ' on' : '')} onClick={() => setFiltro(c)}>
+              {c}<small>{c === 'Todas' ? musicas.length : musicas.filter(m => m.categoria === c).length}</small>
+            </button>
+          ))}
+        </div>
+        <div className="list songs">
+          {carregando && <p className="empty">Carregando...</p>}
+          {!carregando && lista.length === 0 && (
+            <p className="empty">{musicas.length === 0 ? 'Nenhuma música cadastrada ainda.' : 'Nenhuma música encontrada.'}</p>
+          )}
+          {lista.map(m => (
+            <button key={m.id} className={'row' + (m.id === selId ? ' on' : '')} onClick={() => abrir(m.id)}>
+              <span><b>{m.titulo}</b><small>{filtro === 'Todas' ? `${m.categoria} · ` : ''}{m.artista || 'Sem artista'}</small></span>
+              <i className="tom">{m.tom}</i>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="pane-det">
+        <button className="g voltar" onClick={voltar}>← Músicas</button>
+        {erro && <p className="erro" role="alert">{erro}</p>}
+
+        {ed ? (
+          <>
+            <h2>{ed.id ? 'Editar música' : 'Nova música'}</h2>
+            <div className="f">
+              <label className="fld">Categoria
+                <select value={ed.categoria} onChange={e => setEd({ ...ed, categoria: e.target.value })}>
+                  {categorias.map(c => <option key={c}>{c}</option>)}
+                </select>
+              </label>
+              <label className="fld">Título
+                <input value={ed.titulo} onChange={e => setEd({ ...ed, titulo: e.target.value })} />
+              </label>
+              <label className="fld">Artista ou compositor
+                <input value={ed.artista} onChange={e => setEd({ ...ed, artista: e.target.value })} />
+              </label>
+              <label className="fld">Tom original
+                <select value={ed.tom} onChange={e => setEd({ ...ed, tom: e.target.value })}>
+                  {TONS_EDICAO.map(t => <option key={t}>{t}</option>)}
+                </select>
+              </label>
+              <label className="fld">Link do PDF (opcional)
+                <input type="url" inputMode="url" placeholder="https://drive.google.com/..." value={ed.pdf_url}
+                  onChange={e => setEd({ ...ed, pdf_url: e.target.value })} />
+              </label>
+              <label className="fld">Cifra (acordes numa linha, letra na linha de baixo)
+                <textarea className="cifra-ed" spellCheck={false} value={ed.cifra}
+                  placeholder={'[Verso]\nG        D\nLetra da música...'}
+                  onChange={e => setEd({ ...ed, cifra: e.target.value })} />
+              </label>
+            </div>
+            <div className="add">
+              <button className="p" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar música'}</button>
+              <button className="g" onClick={() => (ed.id ? setEd(null) : voltar())}>Cancelar</button>
+            </div>
+          </>
+        ) : sel ? (
+          <>
+            <div className="song-head">
+              <div>
+                <h2>{sel.titulo}</h2>
+                <small>{sel.categoria} · {sel.artista || 'Sem artista'} · tom original {sel.tom}</small>
+              </div>
+            </div>
+            <div className="toolbar">
+              <label className="inline">Tom
+                <select value={tomAtual} onChange={e => setTom(e.target.value)} aria-label="Tom">
+                  {opcoesTom(sel.tom).map(t => <option key={t}>{t}</option>)}
+                </select>
+              </label>
+              {tomAtual !== sel.tom && <button className="g" onClick={() => setTom(null)}>Tom original</button>}
+              <span className="sp" />
+              <button className="g" onClick={() => setFonte(f => Math.max(0.7, +(f - 0.1).toFixed(2)))} aria-label="Diminuir fonte">A−</button>
+              <button className="g" onClick={() => setFonte(f => Math.min(1.8, +(f + 0.1).toFixed(2)))} aria-label="Aumentar fonte">A+</button>
+              {sel.pdf_url && <a className="g" href={sel.pdf_url} target="_blank" rel="noopener noreferrer">PDF</a>}
+              {lider && <button className="g" onClick={editar}>Editar</button>}
+              {lider && <button className="g d" onClick={excluir}>Excluir</button>}
+            </div>
+            {sel.cifra.trim() ? (
+              <pre className="chart" style={{ fontSize: `${fonte}rem` }}>
+                {transporCifra(sel.cifra, sel.tom, tomAtual).split('\n').map((l, i) => (
+                  <span key={i} className={ehSecao(l) ? 'sec' : ehLinhaDeAcordes(l) ? 'c' : undefined}>{l + '\n'}</span>
+                ))}
+              </pre>
+            ) : (
+              <p className="empty">Esta música ainda não tem cifra.{lider ? ' Toque em Editar para colar a cifra.' : ''}</p>
+            )}
+          </>
+        ) : (
+          <div className="vazio-det">
+            <b>Escolha uma música</b>
+            <p className="empty">A cifra aparece aqui, e você pode trocar o tom na hora.</p>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}

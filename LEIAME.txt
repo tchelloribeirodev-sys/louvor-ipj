@@ -1,0 +1,7 @@
+1. Copie scripts/ e supabase/03_musicas_drive.sql para a pasta do projeto.
+2. npm i pdfjs-dist  e  npm i -D tsx
+3. No package.json, em "scripts", acrescente:
+   "musicas:analisar": "tsx --env-file=.env scripts/importar-drive.ts",
+   "musicas:importar": "tsx --env-file=.env scripts/importar-drive.ts --gravar"
+4. No .env acrescente GOOGLE_API_KEY=... (e confira SUPABASE_URL e SUPABASE_SECRET_KEY).
+5. Rode o 03_musicas_drive.sql no Supabase e depois: npm run musicas:analisar
