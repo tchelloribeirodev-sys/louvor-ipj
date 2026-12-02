@@ -12,3 +12,5 @@ dist
 # os exemplos devem ir para o repositório
 !.env.example
 !.env.local.example
+.vercel
+.env*

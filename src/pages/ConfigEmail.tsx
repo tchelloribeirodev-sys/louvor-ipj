@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
+import SenhaInput from '../components/SenhaInput'
 
 interface Cfg {
   host: string; porta: number; seguro: boolean; usuario: string; senha: string
@@ -65,7 +66,7 @@ export default function ConfigEmail() {
           <input value={cfg.usuario} onChange={e => set('usuario', e.target.value)} autoComplete="off" required />
         </label>
         <label className="fld">Senha
-          <input type="password" value={cfg.senha} onChange={e => set('senha', e.target.value)} autoComplete="new-password"
+          <SenhaInput value={cfg.senha} onChange={e => set('senha', e.target.value)} autoComplete="new-password"
             placeholder={temSenha ? 'Mantida (preencha só para trocar)' : ''} required={!temSenha} />
         </label>
         <label className="fld">Nome do remetente

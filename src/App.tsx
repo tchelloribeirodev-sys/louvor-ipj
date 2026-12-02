@@ -7,9 +7,19 @@ import ConfigEmail from './pages/ConfigEmail'
 import Repertorio from './pages/Repertorio'
 import Cifras, { type CifraInicial } from './pages/Cifras'
 import Historico from './pages/Historico'
+import SenhaInput from './components/SenhaInput'
 
 const ABAS = ['Escala', 'Repertório', 'Cifras', 'Histórico']
 const ABAS_LIDER = ['Equipe', 'Configurações']
+
+function traduzirErroLogin(error: { message: string; code?: string; status?: number }) {
+  const m = error.message.toLowerCase()
+  if (error.code === 'invalid_credentials' || m.includes('invalid login credentials')) return 'Usuário e/ou senha inválidos.'
+  if (m.includes('email not confirmed')) return 'E-mail ainda não confirmado.'
+  if (m.includes('rate limit') || error.status === 429) return 'Muitas tentativas. Aguarde um instante e tente de novo.'
+  if (m.includes('fetch') || m.includes('network')) return 'Sem conexão. Verifique sua internet.'
+  return 'Não foi possível entrar. Tente novamente.'
+}
 
 function Login() {
   const [email, setEmail] = useState('')
@@ -19,7 +29,7 @@ function Login() {
   async function entrar(e: FormEvent) {
     e.preventDefault()
     const { error } = await supabase.auth.signInWithPassword({ email, password: senha })
-    if (error) setErro(error.message)
+    if (error) setErro(traduzirErroLogin(error))
   }
 
   return (
@@ -27,8 +37,8 @@ function Login() {
       <section>
         <h1>Equipe de louvor</h1>
         <form className="f" onSubmit={entrar} style={{ marginTop: '.8rem' }}>
-          <input type="email" placeholder="E-mail" value={email} onChange={e => setEmail(e.target.value)} required />
-          <input type="password" placeholder="Senha" value={senha} onChange={e => setSenha(e.target.value)} required />
+          <input type="email" placeholder="E-mail" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required />
+          <SenhaInput placeholder="Senha" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="current-password" required />
           {erro && <p className="erro" role="alert">{erro}</p>}
           <button className="p" type="submit">Entrar</button>
         </form>
@@ -57,8 +67,8 @@ function TrocarSenha() {
         <h1>Crie sua senha</h1>
         <p className="empty">Este é seu primeiro acesso. Escolha uma nova senha para continuar.</p>
         <form className="f" onSubmit={salvar}>
-          <input type="password" placeholder="Nova senha" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="new-password" required />
-          <input type="password" placeholder="Repita a nova senha" value={conf} onChange={e => setConf(e.target.value)} autoComplete="new-password" required />
+          <SenhaInput placeholder="Nova senha" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="new-password" required />
+          <SenhaInput placeholder="Repita a nova senha" value={conf} onChange={e => setConf(e.target.value)} autoComplete="new-password" required />
           {erro && <p className="erro" role="alert">{erro}</p>}
           <button className="p" type="submit">Salvar e entrar</button>
           <button className="g" type="button" onClick={() => supabase.auth.signOut()}>Sair</button>
@@ -74,6 +84,15 @@ export default function App() {
   const [aba, setAba] = useState('Escala')
   const [lider, setLider] = useState(false)
   const [cifra, setCifra] = useState<(CifraInicial & { n: number }) | null>(null)
+  const [menu, setMenu] = useState(false) // gaveta lateral (só no celular), sempre inicia fechada
+
+  useEffect(() => {
+    if (!menu) return
+    const fechar = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(false) }
+    document.addEventListener('keydown', fechar)
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', fechar); document.body.style.overflow = '' }
+  }, [menu])
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSessao(data.session); setPronto(true) })
@@ -93,18 +112,42 @@ export default function App() {
   if (sessao.user.user_metadata?.trocar_senha === true) return <TrocarSenha />
 
   const abas = lider ? [...ABAS, ...ABAS_LIDER] : ABAS
+  const irPara = (a: string) => { setCifra(null); setAba(a); setMenu(false) }
 
   return (
     <>
-      <header>
-        <div className="top"><h1>Equipe de louvor</h1></div>
-        <nav>
-          {abas.map(a => (
-            <button key={a} className={a === aba ? 'on' : ''} onClick={() => { setCifra(null); setAba(a) }}>{a}</button>
-          ))}
-          <button onClick={() => supabase.auth.signOut()}>Sair</button>
-        </nav>
+      <header className="topo">
+        <div className="topo-in">
+          <button className="hamb" onClick={() => setMenu(true)} aria-label="Abrir menu" aria-expanded={menu}>
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <h1 className="marca">Equipe de louvor</h1>
+          <nav className="menu-web" aria-label="Principal">
+            {abas.map(a => (
+              <button key={a} className={a === aba ? 'on' : ''} onClick={() => irPara(a)}>{a}</button>
+            ))}
+          </nav>
+          <button className="g sair" onClick={() => supabase.auth.signOut()}>Sair</button>
+        </div>
       </header>
+
+      <div className={'gaveta-fundo' + (menu ? ' aberta' : '')} onClick={() => setMenu(false)} aria-hidden="true" />
+      <aside className={'gaveta' + (menu ? ' aberta' : '')} aria-label="Menu" aria-hidden={!menu} inert={!menu}>
+        <div className="gaveta-topo">
+          <strong>Equipe de louvor</strong>
+          <button className="fechar" onClick={() => setMenu(false)} aria-label="Fechar menu">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+        {abas.map(a => (
+          <button key={a} className={'item' + (a === aba ? ' on' : '')} onClick={() => irPara(a)}>{a}</button>
+        ))}
+        <button className="item sair-m" onClick={() => supabase.auth.signOut()}>Sair</button>
+      </aside>
       <main>
         {aba === 'Escala' && <Escala />}
         {aba === 'Equipe' && lider && <Equipe />}

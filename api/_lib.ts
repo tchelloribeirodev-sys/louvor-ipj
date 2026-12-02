@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { VercelRequest } from '@vercel/node'
 import nodemailer from 'nodemailer'
-import { createCipheriv, createDecipheriv, randomBytes, randomInt } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash, randomBytes, randomInt } from 'node:crypto'
 
 export class ErroHttp extends Error {
   status: number
@@ -29,8 +29,15 @@ export async function exigirLider(req: VercelRequest) {
   return { user: data.user }
 }
 
-// Senha de e-mail guardada criptografada (AES-256-GCM). SECRETS_KEY = 32 bytes em base64.
-const chave = () => Buffer.from(process.env.SECRETS_KEY ?? '', 'base64')
+// Senha de e-mail guardada criptografada (AES-256-GCM).
+// SECRETS_KEY ideal = 32 bytes em base64. Se vier em outro formato/tamanho (causa do "Invalid key length"),
+// derivamos uma chave de 32 bytes via SHA-256 a partir do texto informado.
+const chave = () => {
+  const bruto = (process.env.SECRETS_KEY ?? '').trim()
+  if (!bruto) throw new ErroHttp(500, 'SECRETS_KEY não está configurada no servidor (Vercel > Settings > Environment Variables).')
+  const b64 = Buffer.from(bruto, 'base64')
+  return b64.length === 32 ? b64 : createHash('sha256').update(bruto).digest()
+}
 export function cifrar(texto: string) {
   const iv = randomBytes(12)
   const c = createCipheriv('aes-256-gcm', chave(), iv)
