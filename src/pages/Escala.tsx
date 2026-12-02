@@ -6,6 +6,16 @@ const hoje = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/S
 const fmt = (d: string) =>
   new Date(d + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })
 
+const partes = (d: string) => {
+  const dt = new Date(d + 'T12:00')
+  return {
+    dia: dt.toLocaleDateString('pt-BR', { day: '2-digit' }),
+    mes: dt.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
+    sem: dt.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''),
+  }
+}
+const iniciais = (n: string) => n.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase()).join('')
+
 type Resp = PromiseLike<{ error: { message: string } | null }>
 
 export default function Escala() {
@@ -92,8 +102,10 @@ export default function Escala() {
           {cultos.length === 0 && <p className="empty">Nenhum culto ainda. Adicione o primeiro abaixo.</p>}
           {cultos.map(c => (
             <button key={c.id} className={'row' + (c.id === cultoId ? ' on' : '')} onClick={() => setCultoId(c.id)}>
-              <b>{fmt(c.data)}</b>
-              <span>{c.titulo}</span>
+              <span className="data-bloco" aria-hidden="true">
+                <small>{partes(c.data).mes}</small><b>{partes(c.data).dia}</b>
+              </span>
+              <span className="culto-info"><b>{c.titulo}</b><small>{partes(c.data).sem} · {fmt(c.data)}{c.data === hoje() ? ' · hoje' : ''}</small></span>
             </button>
           ))}
         </div>
@@ -108,6 +120,19 @@ export default function Escala() {
       {culto && (
         <section>
           <h2>Escala de {fmt(culto.data)}</h2>
+          {escala.length > 0 && (
+            <ul className="equipe-escalada" aria-label="Equipe escalada">
+              {escala.map(e => {
+                const m = membros.find(x => x.id === e.membro_id)
+                return m ? (
+                  <li key={e.id}>
+                    <span className="avatar" aria-hidden="true">{iniciais(m.nome)}</span>
+                    <span><b>{m.nome}</b><small>{e.funcao}</small></span>
+                  </li>
+                ) : null
+              })}
+            </ul>
+          )}
           <div className="grid">
             {FUNCOES.map(({ nome, multi }) =>
               multi ? (

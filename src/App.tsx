@@ -8,6 +8,8 @@ import Repertorio from './pages/Repertorio'
 import Cifras, { type CifraInicial } from './pages/Cifras'
 import Historico from './pages/Historico'
 import SenhaInput from './components/SenhaInput'
+import Icone from './components/Icone'
+import Avisos from './components/Avisos'
 
 const ABAS = ['Escala', 'Repertório', 'Cifras', 'Histórico']
 const ABAS_LIDER = ['Equipe', 'Configurações']
@@ -34,9 +36,13 @@ function Login() {
 
   return (
     <div className="login">
-      <section>
-        <h1>Equipe de louvor</h1>
-        <form className="f" onSubmit={entrar} style={{ marginTop: '.8rem' }}>
+      <section className="login-card">
+        <div className="login-marca">
+          <img src="/icon-192.png" alt="" width="64" height="64" />
+          <h1>Equipe de louvor</h1>
+          <p>Entre para ver escalas, repertórios e cifras.</p>
+        </div>
+        <form className="f" onSubmit={entrar}>
           <input type="email" placeholder="E-mail" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required />
           <SenhaInput placeholder="Senha" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="current-password" required />
           {erro && <p className="erro" role="alert">{erro}</p>}
@@ -63,8 +69,11 @@ function TrocarSenha() {
 
   return (
     <div className="login">
-      <section>
-        <h1>Crie sua senha</h1>
+      <section className="login-card">
+        <div className="login-marca">
+          <img src="/icon-192.png" alt="" width="64" height="64" />
+          <h1>Crie sua senha</h1>
+        </div>
         <p className="empty">Este é seu primeiro acesso. Escolha uma nova senha para continuar.</p>
         <form className="f" onSubmit={salvar}>
           <SenhaInput placeholder="Nova senha" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="new-password" required />
@@ -126,10 +135,10 @@ export default function App() {
           <h1 className="marca">Equipe de louvor</h1>
           <nav className="menu-web" aria-label="Principal">
             {abas.map(a => (
-              <button key={a} className={a === aba ? 'on' : ''} onClick={() => irPara(a)}>{a}</button>
+              <button key={a} className={a === aba ? 'on' : ''} onClick={() => irPara(a)}><Icone nome={a} />{a}</button>
             ))}
           </nav>
-          <button className="g sair" onClick={() => supabase.auth.signOut()}>Sair</button>
+          <button className="g sair" onClick={() => supabase.auth.signOut()}><Icone nome="Sair" />Sair</button>
         </div>
       </header>
 
@@ -144,11 +153,13 @@ export default function App() {
           </button>
         </div>
         {abas.map(a => (
-          <button key={a} className={'item' + (a === aba ? ' on' : '')} onClick={() => irPara(a)}>{a}</button>
+          <button key={a} className={'item' + (a === aba ? ' on' : '')} onClick={() => irPara(a)}><Icone nome={a} tam={20} />{a}</button>
         ))}
-        <button className="item sair-m" onClick={() => supabase.auth.signOut()}>Sair</button>
+        <button className="item sair-m" onClick={() => supabase.auth.signOut()}><Icone nome="Sair" tam={20} />Sair</button>
       </aside>
+      <Avisos />
       <main>
+        <h2 className="pagina-titulo">{aba}</h2>
         {aba === 'Escala' && <Escala />}
         {aba === 'Equipe' && lider && <Equipe />}
         {aba === 'Configurações' && lider && <ConfigEmail />}

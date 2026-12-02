@@ -21,6 +21,17 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
   const [ed, setEd] = useState<Edicao | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
+  const [cheia, setCheia] = useState(false) // leitor em tela cheia
+  const [palco, setPalco] = useState(() => { try { return localStorage.getItem('cifra-palco') === '1' } catch { return false } })
+  const alternarPalco = () => setPalco(p => { try { localStorage.setItem('cifra-palco', p ? '0' : '1') } catch { /* ignora */ } return !p })
+
+  useEffect(() => {
+    if (!cheia) return
+    const f = (e: KeyboardEvent) => { if (e.key === 'Escape') setCheia(false) }
+    document.addEventListener('keydown', f)
+    document.body.style.overflow = 'hidden'
+    return () => { document.removeEventListener('keydown', f); document.body.style.overflow = '' }
+  }, [cheia])
 
   const carregar = useCallback(async () => {
     const { data, error } = await supabase.from('musicas').select('*').order('titulo')
@@ -118,7 +129,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
         </div>
       </section>
 
-      <section className="pane-det">
+      <section className={'pane-det' + (cheia ? ' cheia' : '') + (palco ? ' palco' : '')}>
         <button className="g voltar" onClick={voltar}>← Músicas</button>
         {erro && <p className="erro" role="alert">{erro}</p>}
 
@@ -175,6 +186,8 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
               <span className="sp" />
               <button className="g" onClick={() => setFonte(f => Math.max(0.7, +(f - 0.1).toFixed(2)))} aria-label="Diminuir fonte">A−</button>
               <button className="g" onClick={() => setFonte(f => Math.min(1.8, +(f + 0.1).toFixed(2)))} aria-label="Aumentar fonte">A+</button>
+              <button className={'g' + (palco ? ' ativo' : '')} onClick={alternarPalco} aria-pressed={palco} title="Fundo escuro para o palco">Palco</button>
+              <button className="g" onClick={() => setCheia(c => !c)} aria-pressed={cheia}>{cheia ? 'Sair da tela cheia' : 'Tela cheia'}</button>
               {sel.pdf_url && <a className="g" href={sel.pdf_url} target="_blank" rel="noopener noreferrer">PDF</a>}
               {lider && <button className="g" onClick={editar}>Editar</button>}
               {lider && <button className="g d" onClick={excluir}>Excluir</button>}

@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
 import type { Membro } from '../types'
+import { avisar } from '../components/Avisos'
 
 type Dados = { nome: string; email: string; lider: boolean }
 
 export default function Equipe() {
   const [membros, setMembros] = useState<Membro[]>([])
   const [f, setF] = useState<Dados>({ nome: '', email: '', lider: false })
-  const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
+  const setMsg = (m: { ok: boolean; texto: string } | null) => { if (m) avisar(m.texto, m.ok) }
   const [ocupado, setOcupado] = useState('')
 
   const carregar = useCallback(async () => {
@@ -49,7 +50,6 @@ export default function Equipe() {
             {ocupado === 'novo' ? 'Enviando...' : 'Enviar convite'}
           </button>
         </form>
-        {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status">{msg.texto}</p>}
       </section>
 
       <section>

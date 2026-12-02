@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
 import SenhaInput from '../components/SenhaInput'
+import { avisar } from '../components/Avisos'
 
 interface Cfg {
   host: string; porta: number; seguro: boolean; usuario: string; senha: string
@@ -14,7 +15,7 @@ const vazio: Cfg = {
 export default function ConfigEmail() {
   const [cfg, setCfg] = useState<Cfg>(vazio)
   const [temSenha, setTemSenha] = useState(false)
-  const [msg, setMsg] = useState<{ ok: boolean; texto: string } | null>(null)
+  const setMsg = (m: { ok: boolean; texto: string } | null) => { if (m) avisar(m.texto, m.ok) }
   const [ocupado, setOcupado] = useState('')
 
   useEffect(() => {
@@ -85,7 +86,6 @@ export default function ConfigEmail() {
           </button>
         </div>
       </form>
-      {msg && <p className={msg.ok ? 'ok' : 'erro'} role="status" style={{ marginTop: '.8rem' }}>{msg.texto}</p>}
     </section>
   )
 }

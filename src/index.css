@@ -152,3 +152,78 @@ ol.set li{display:grid;grid-template-columns:auto 1fr auto auto;gap:.6rem .8rem;
   .gaveta .sair-m{margin-top:auto;border-top:1px solid var(--ln);border-radius:0;color:var(--wr)}
   .pane-lista{top:4.5rem}
 }
+
+/* ---- acabamento profissional ---- */
+:root{--sombra:0 1px 2px rgba(16,25,34,.05),0 4px 14px rgba(16,25,34,.05);--r:14px}
+body{-webkit-font-smoothing:antialiased}
+section{box-shadow:var(--sombra)}
+input,select,textarea{transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
+button.p{box-shadow:0 1px 2px rgba(0,0,0,.15);transition:filter .15s,transform .05s}
+button.p:hover:not(:disabled){filter:brightness(1.08)}
+button.p:active:not(:disabled){transform:translateY(1px)}
+button.g:hover:not(:disabled){background:var(--bg)}
+
+/* ícones nas abas */
+.ico{flex:0 0 auto}
+.menu-web button,.topo .sair{display:inline-flex;align-items:center;gap:.45rem}
+.gaveta .item{display:flex;align-items:center;gap:.8rem}
+
+/* título de cada página */
+.pagina-titulo{font-size:1.5rem;margin:.3rem 0 1rem;letter-spacing:-.01em}
+
+/* login */
+.login{margin-top:10vh}
+.login-card{padding:1.6rem 1.4rem;box-shadow:0 10px 40px rgba(16,25,34,.12)}
+.login-marca{text-align:center;margin-bottom:1.2rem}
+.login-marca img{border-radius:16px;margin-bottom:.6rem;box-shadow:0 4px 14px rgba(14,106,106,.3)}
+.login-marca h1{font-size:1.5rem}
+.login-marca p{margin:.3rem 0 0;color:var(--mut);font-size:.95rem}
+.login-card button.p{padding:.7rem .9rem}
+
+/* avisos (toasts) */
+.avisos{position:fixed;z-index:50;right:1rem;bottom:calc(env(safe-area-inset-bottom,0px) + 1rem);display:flex;flex-direction:column;gap:.5rem;width:min(380px,calc(100vw - 2rem))}
+.aviso{display:flex;align-items:flex-start;gap:.6rem;background:var(--sf);border:1px solid var(--ln);border-left:4px solid var(--ac);border-radius:10px;padding:.7rem .8rem;box-shadow:0 8px 28px rgba(16,25,34,.22);animation:sobe .2s ease}
+.aviso.erro{border-left-color:var(--wr)}
+.aviso>span{display:grid;place-items:center;flex:0 0 1.4rem;height:1.4rem;border-radius:50%;background:var(--ac);color:var(--onac);font-size:.8rem;font-weight:700}
+.aviso.erro>span{background:var(--wr)}
+.aviso p{margin:0;flex:1;color:var(--ink)}
+.aviso button{background:none;border:0;color:var(--mut);font-size:1.3rem;line-height:1;padding:0 .2rem}
+@keyframes sobe{from{opacity:0;transform:translateY(8px)}}
+
+/* estados vazios mais discretos */
+p.empty{padding:.9rem;text-align:center;border:1px dashed var(--ln);border-radius:10px}
+section>p.empty:first-of-type{border:0;padding:0;text-align:left}
+.f p.empty,form p.empty{border:0;padding:0;text-align:left}
+
+/* alvos de toque no celular */
+@media (max-width:820px){
+  button.p,button.g,.row,.chip{min-height:44px}
+  input,select{min-height:44px;font-size:16px}
+  .pagina-titulo{font-size:1.3rem}
+  .avisos{right:.5rem;left:.5rem;width:auto}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Escala: bloco de data e avatares */
+.row .data-bloco{flex:0 0 3rem;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--acs);color:var(--ac);border-radius:10px;padding:.25rem 0;line-height:1.1}
+.row.on .data-bloco{background:var(--ac);color:var(--onac)}
+.data-bloco small{font-size:.7rem;text-transform:uppercase;letter-spacing:.05em;color:inherit}
+.data-bloco b{font-size:1.2rem;font-family:"Bricolage Grotesque",system-ui,sans-serif}
+.culto-info{display:flex;flex-direction:column}
+.culto-info small{text-transform:capitalize}
+.equipe-escalada{list-style:none;margin:0 0 1rem;padding:0 0 1rem;border-bottom:1px solid var(--ln);display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:.6rem}
+.equipe-escalada li{display:flex;align-items:center;gap:.6rem}
+.equipe-escalada li>span:last-child{display:flex;flex-direction:column;line-height:1.25;min-width:0}
+.avatar{flex:0 0 2.4rem;height:2.4rem;border-radius:50%;display:grid;place-items:center;background:var(--ac);color:var(--onac);font-weight:700;font-size:.85rem}
+
+/* Cifras: palco e tela cheia */
+button.g.ativo{background:var(--acs);border-color:var(--ac);color:var(--ac)}
+.pane-det.palco pre.chart{background:#0b0f14;color:#f2f5f7;border-color:#26323d}
+.pane-det.palco pre.chart .c{color:#ffd166}
+.pane-det.palco pre.chart .sec{color:#7fd6d0}
+.pane-det.cheia{position:fixed;inset:0;z-index:30;margin:0;border-radius:0;overflow:auto;min-height:0;padding:calc(env(safe-area-inset-top,0px) + 1rem) 1rem 2rem}
+.pane-det.cheia.palco{background:#0b0f14;color:#f2f5f7}
+.pane-det.cheia.palco small{color:#9fb0bd}
+.pane-det.cheia .voltar{display:none}
+.pane-det.cheia pre.chart{border:0;padding:.5rem 0}
