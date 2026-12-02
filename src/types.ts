@@ -9,7 +9,7 @@ export const FUNCOES = [
 
 export type Funcao = (typeof FUNCOES)[number]['nome']
 
-export interface Membro { id: string; user_id: string | null; nome: string; email: string | null; lider: boolean; ativo: boolean }
+export interface Membro { id: string; user_id: string | null; nome: string; email: string | null; lider: boolean; ativo: boolean; convite_enviado_em?: string | null }
 export interface Culto { id: string; data: string; titulo: string; tipo: 'culto' | 'ensaio' }
 export interface EscalaItem { id: string; culto_id: string; funcao: Funcao; membro_id: string }
 export const CATEGORIAS = ['Cânticos', 'Hinário'] as const

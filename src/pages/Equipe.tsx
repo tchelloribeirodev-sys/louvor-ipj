@@ -5,11 +5,29 @@ import type { Membro } from '../types'
 import { avisar } from '../components/Avisos'
 
 type Dados = { nome: string; email: string; lider: boolean }
+const vazio: Dados = { nome: '', email: '', lider: false }
+const emailValido = (e: string) => /^\S+@\S+\.\S+$/.test(e)
+
+function erroBanco(msg: string) {
+  if (/duplicate|membros_email_uk/i.test(msg)) return 'Já existe outro membro com este e-mail.'
+  return msg
+}
+
+function Status({ m }: { m: Membro }) {
+  if (!m.email) return <span className="tag">Sem e-mail</span>
+  if (m.convite_enviado_em) {
+    const d = new Date(m.convite_enviado_em).toLocaleDateString('pt-BR')
+    return <span className="tag ok" title={`Convite enviado em ${d}`}>Convite enviado · {d}</span>
+  }
+  return <span className="tag pend">Convite não enviado</span>
+}
 
 export default function Equipe() {
   const [membros, setMembros] = useState<Membro[]>([])
-  const [f, setF] = useState<Dados>({ nome: '', email: '', lider: false })
-  const setMsg = (m: { ok: boolean; texto: string } | null) => { if (m) avisar(m.texto, m.ok) }
+  const [novo, setNovo] = useState<Dados>(vazio)
+  const [convidarJa, setConvidarJa] = useState(false)
+  const [editando, setEditando] = useState<string | null>(null)
+  const [ed, setEd] = useState<Dados>(vazio)
   const [ocupado, setOcupado] = useState('')
 
   const carregar = useCallback(async () => {
@@ -18,36 +36,90 @@ export default function Equipe() {
   }, [])
   useEffect(() => { carregar() }, [carregar])
 
-  async function convidar(dados: Dados, chave: string) {
-    setOcupado(chave)
-    setMsg(null)
+  async function enviarConvite(id: string) {
+    const r = await api<{ email: string }>('convidar', 'POST', { id })
+    avisar(`Convite enviado para ${r.email}.`)
+  }
+
+  async function adicionar(e: FormEvent) {
+    e.preventDefault()
+    const email = novo.email.trim().toLowerCase()
+    if (email && !emailValido(email)) return avisar('E-mail inválido.', false)
+    setOcupado('novo')
     try {
-      await api('convidar', 'POST', dados)
-      setMsg({ ok: true, texto: `Senha enviada para ${dados.email}.` })
-      if (chave === 'novo') setF({ nome: '', email: '', lider: false })
-    } catch (e) {
-      setMsg({ ok: false, texto: (e as Error).message })
+      const { data, error } = await supabase.from('membros')
+        .insert({ nome: novo.nome.trim(), email: email || null, lider: novo.lider })
+        .select('id').single()
+      if (error) throw new Error(erroBanco(error.message))
+      if (convidarJa && email) {
+        try { await enviarConvite(data.id) } catch (err) {
+          avisar(`Membro cadastrado, mas o convite falhou: ${(err as Error).message}`, false)
+        }
+      } else {
+        avisar(`${novo.nome.trim()} adicionado à equipe.`)
+      }
+      setNovo(vazio)
+      setConvidarJa(false)
+    } catch (err) {
+      avisar((err as Error).message, false)
     }
     setOcupado('')
     carregar()
   }
 
-  const enviar = (e: FormEvent) => { e.preventDefault(); convidar(f, 'novo') }
+  function editar(m: Membro) {
+    setEditando(m.id)
+    setEd({ nome: m.nome, email: m.email ?? '', lider: m.lider })
+  }
+
+  async function salvar(m: Membro, e: FormEvent) {
+    e.preventDefault()
+    const email = ed.email.trim().toLowerCase()
+    if (email && !emailValido(email)) return avisar('E-mail inválido.', false)
+    const mudouEmail = (m.email ?? '') !== email
+    setOcupado(m.id)
+    const { error } = await supabase.from('membros').update({
+      nome: ed.nome.trim(),
+      email: email || null,
+      lider: ed.lider,
+      // e-mail novo ainda não recebeu convite
+      ...(mudouEmail ? { convite_enviado_em: null } : {}),
+    }).eq('id', m.id)
+    setOcupado('')
+    if (error) return avisar(erroBanco(error.message), false)
+    avisar(mudouEmail && email ? 'Salvo. Envie o convite para o novo e-mail.' : 'Membro atualizado.')
+    setEditando(null)
+    carregar()
+  }
+
+  async function convidar(m: Membro) {
+    setOcupado(m.id)
+    try { await enviarConvite(m.id) } catch (err) { avisar((err as Error).message, false) }
+    setOcupado('')
+    carregar()
+  }
 
   return (
     <>
       <section>
-        <h2>Convidar por e-mail</h2>
-        <p className="empty">O sistema cria uma senha temporária e envia para o e-mail. No primeiro acesso, a pessoa define a própria senha.</p>
-        <form className="f" onSubmit={enviar}>
-          <input placeholder="Nome" aria-label="Nome" value={f.nome} onChange={e => setF({ ...f, nome: e.target.value })} required />
-          <input type="email" placeholder="E-mail" aria-label="E-mail" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} required />
-          <label className="chip" style={{ justifySelf: 'start' }}>
-            <input type="checkbox" checked={f.lider} onChange={e => setF({ ...f, lider: e.target.checked })} />
-            Também será líder
-          </label>
+        <h2>Adicionar membro</h2>
+        <p className="empty">Cadastre só o nome agora, se quiser. O e-mail e o convite podem ser enviados depois, em “Editar”.</p>
+        <form className="f" onSubmit={adicionar}>
+          <input placeholder="Nome" aria-label="Nome" value={novo.nome} onChange={e => setNovo({ ...novo, nome: e.target.value })} required />
+          <input type="email" placeholder="E-mail (opcional)" aria-label="E-mail" value={novo.email}
+            onChange={e => { setNovo({ ...novo, email: e.target.value }); if (!e.target.value) setConvidarJa(false) }} />
+          <div className="chips">
+            <label className="chip">
+              <input type="checkbox" checked={novo.lider} onChange={e => setNovo({ ...novo, lider: e.target.checked })} />
+              Também será líder
+            </label>
+            <label className="chip" aria-disabled={!novo.email}>
+              <input type="checkbox" checked={convidarJa} disabled={!novo.email} onChange={e => setConvidarJa(e.target.checked)} />
+              Enviar convite agora
+            </label>
+          </div>
           <button className="p" type="submit" disabled={ocupado === 'novo'}>
-            {ocupado === 'novo' ? 'Enviando...' : 'Enviar convite'}
+            {ocupado === 'novo' ? 'Salvando...' : convidarJa ? 'Adicionar e enviar convite' : 'Adicionar'}
           </button>
         </form>
       </section>
@@ -56,22 +128,34 @@ export default function Equipe() {
         <h2>Equipe</h2>
         <div className="list">
           {membros.length === 0 && <p className="empty">Nenhum membro ainda.</p>}
-          {membros.map(m => (
-            <div key={m.id} className="row">
+          {membros.map(m => editando === m.id ? (
+            <form key={m.id} className="row editar-membro" onSubmit={e => salvar(m, e)}>
+              <input placeholder="Nome" aria-label="Nome" value={ed.nome} onChange={e => setEd({ ...ed, nome: e.target.value })} required autoFocus />
+              <input type="email" placeholder="E-mail" aria-label="E-mail" value={ed.email} onChange={e => setEd({ ...ed, email: e.target.value })} />
+              <label className="chip">
+                <input type="checkbox" checked={ed.lider} onChange={e => setEd({ ...ed, lider: e.target.checked })} />
+                Líder
+              </label>
+              <div className="acoes">
+                <button className="p" type="submit" disabled={ocupado === m.id}>{ocupado === m.id ? 'Salvando...' : 'Salvar'}</button>
+                <button className="g" type="button" onClick={() => setEditando(null)}>Cancelar</button>
+              </div>
+            </form>
+          ) : (
+            <div key={m.id} className="row membro">
               <span>
                 <b>{m.nome}{m.lider ? ' (líder)' : ''}</b>
                 <small>{m.email ?? 'Sem e-mail cadastrado'}</small>
               </span>
-              <i>{m.user_id ? 'Com acesso' : 'Sem acesso'}</i>
-              {m.email && (
-                <button
-                  className="g"
-                  disabled={ocupado === m.id}
-                  onClick={() => convidar({ nome: m.nome, email: m.email!, lider: m.lider }, m.id)}
-                >
-                  {ocupado === m.id ? 'Enviando...' : 'Reenviar senha'}
-                </button>
-              )}
+              <Status m={m} />
+              <div className="acoes">
+                <button className="g" onClick={() => editar(m)} disabled={!!editando}>Editar</button>
+                {m.email && (
+                  <button className="g" disabled={ocupado === m.id} onClick={() => convidar(m)}>
+                    {ocupado === m.id ? 'Enviando...' : m.convite_enviado_em ? 'Reenviar convite' : 'Enviar convite'}
+                  </button>
+                )}
+              </div>
             </div>
           ))}
         </div>
