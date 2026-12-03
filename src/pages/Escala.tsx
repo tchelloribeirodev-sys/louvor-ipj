@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import Icone from '../components/Icone'
+import { confirmar } from '../components/Confirmar'
 import Avatar, { GrupoAvatares } from '../components/Avatar'
 import { FUNCOES, type Culto, type EscalaItem, type Funcao, type Membro } from '../types'
 
@@ -91,7 +93,7 @@ export default function Escala({ lider }: { lider: boolean }) {
   }
 
   async function excluirCulto() {
-    if (!cultoId || !confirm('Excluir este culto e a escala dele?')) return
+    if (!cultoId || !(await confirmar('Excluir este culto e a escala dele?', 'Excluir culto'))) return
     const { error } = await supabase.from('cultos').delete().eq('id', cultoId)
     if (error) return setErro(error.message)
     setCultoId(null)
@@ -131,7 +133,7 @@ export default function Escala({ lider }: { lider: boolean }) {
           <input type="date" aria-label="Data" value={nova.data} onChange={e => setNova({ ...nova, data: e.target.value })} />
           <input placeholder="Título (ex.: Ensaio de sábado)" aria-label="Título" value={nova.titulo}
             onChange={e => setNova({ ...nova, titulo: e.target.value })} />
-          <button className="p" onClick={criarCulto}>Adicionar culto</button>
+          <button className="p" onClick={criarCulto}><Icone nome="mais" />Adicionar culto</button>
         </div>}
       </section>
 
@@ -181,7 +183,7 @@ export default function Escala({ lider }: { lider: boolean }) {
               ),
             )}
           </div>}
-          {lider && <button className="g d" onClick={excluirCulto}>Excluir este culto</button>}
+          {lider && <button className="g d" onClick={excluirCulto}><Icone nome="lixeira" />Excluir este culto</button>}
         </section>
       )}
     </>

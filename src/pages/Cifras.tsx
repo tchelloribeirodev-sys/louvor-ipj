@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { confirmar } from '../components/Confirmar'
+import Esqueleto from '../components/Esqueleto'
+import Icone from '../components/Icone'
 import { supabase } from '../lib/supabase'
 import { TONS, duasLinhasParaInline, ehLinhaDeAcordes, opcoesTom, transporCifra } from '../lib/transpor'
 import { CATEGORIAS, type Musica } from '../types'
@@ -21,6 +24,8 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
   const [ed, setEd] = useState<Edicao | null>(null)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
+  const [vel, setVel] = useState(0) // rolagem automática: 0 desligada, 1 lenta, 2 média, 3 rápida
+  const painel = useRef<HTMLElement>(null)
   const [cheia, setCheia] = useState(false) // leitor em tela cheia
   const [palco, setPalco] = useState(() => { try { return localStorage.getItem('cifra-palco') === '1' } catch { return false } })
   const alternarPalco = () => setPalco(p => { try { localStorage.setItem('cifra-palco', p ? '0' : '1') } catch { /* ignora */ } return !p })
@@ -32,6 +37,28 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
     document.body.style.overflow = 'hidden'
     return () => { document.removeEventListener('keydown', f); document.body.style.overflow = '' }
   }, [cheia])
+
+  useEffect(() => {
+    if (!vel) return
+    const pxSeg = [0, 14, 28, 56][vel]
+    let acc = 0, ant = performance.now(), raf = 0
+    const passo = (t: number) => {
+      acc += ((t - ant) / 1000) * pxSeg
+      ant = t
+      const n = Math.floor(acc)
+      if (n >= 1) {
+        acc -= n
+        const alvo = cheia ? painel.current : null
+        const antes = alvo ? alvo.scrollTop : window.scrollY
+        if (alvo) alvo.scrollBy(0, n); else window.scrollBy(0, n)
+        const depois = alvo ? alvo.scrollTop : window.scrollY
+        if (depois === antes) return setVel(0) // chegou ao fim
+      }
+      raf = requestAnimationFrame(passo)
+    }
+    raf = requestAnimationFrame(passo)
+    return () => cancelAnimationFrame(raf)
+  }, [vel, cheia, selId])
 
   const carregar = useCallback(async () => {
     const { data, error } = await supabase.from('musicas').select('*').order('titulo')
@@ -90,7 +117,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
   }
 
   async function excluir() {
-    if (!sel || !confirm(`Excluir "${sel.titulo}" da biblioteca? Ela também sai dos repertórios.`)) return
+    if (!sel || !(await confirmar(`Ela também sai dos repertórios. Não dá para desfazer.`, `Excluir "${sel.titulo}"?`))) return
     const { error } = await supabase.from('musicas').delete().eq('id', sel.id)
     if (error) return setErro(error.message)
     voltar()
@@ -102,7 +129,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
       <section className="pane-lista">
         <div className="head-line">
           <h2>Músicas</h2>
-          {lider && <button className="p" onClick={novo}>+ Nova</button>}
+          {lider && <button className="p" onClick={novo}><Icone nome="mais" />Nova</button>}
         </div>
         <input
           className="busca" type="search" placeholder="Buscar por título ou artista" aria-label="Buscar"
@@ -116,7 +143,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
           ))}
         </div>
         <div className="list songs">
-          {carregando && <p className="empty">Carregando...</p>}
+          {carregando && <Esqueleto linhas={5} />}
           {!carregando && lista.length === 0 && (
             <p className="empty">{musicas.length === 0 ? 'Nenhuma música cadastrada ainda.' : 'Nenhuma música encontrada.'}</p>
           )}
@@ -129,8 +156,8 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
         </div>
       </section>
 
-      <section className={'pane-det' + (cheia ? ' cheia' : '') + (palco ? ' palco' : '')}>
-        <button className="g voltar" onClick={voltar}>← Músicas</button>
+      <section ref={painel} className={'pane-det' + (cheia ? ' cheia' : '') + (palco ? ' palco' : '')}>
+        <button className="g voltar" onClick={voltar}><Icone nome="voltar" />Músicas</button>
         {erro && <p className="erro" role="alert">{erro}</p>}
 
         {ed ? (
@@ -175,15 +202,15 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
               )}
             </div>
             <div className="add">
-              <button className="p" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar'}</button>
-              <button className="g" onClick={() => (ed.id ? setEd(null) : voltar())}>Cancelar</button>
+              <button className="p" onClick={salvar} disabled={salvando}><Icone nome="salvar" />{salvando ? 'Salvando...' : 'Salvar'}</button>
+              <button className="g" onClick={() => (ed.id ? setEd(null) : voltar())}><Icone nome="fechar" />Cancelar</button>
             </div>
           </>
         ) : sel ? (
           <>
             <div className="song-head">
               <div>
-                <h2>{sel.titulo}</h2>
+                <h2>{sel.titulo} <span className="tom-pill">{tomAtual}</span></h2>
                 <small>{sel.categoria} · {sel.artista || 'Sem artista'} · tom original {sel.tom}</small>
               </div>
             </div>
@@ -193,15 +220,16 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
                   {opcoesTom(sel.tom).map(t => <option key={t}>{t}</option>)}
                 </select>
               </label>
-              {tomAtual !== sel.tom && <button className="g" onClick={() => setTom(null)}>Tom original</button>}
+              {tomAtual !== sel.tom && <button className="g" onClick={() => setTom(null)}><Icone nome="desfazer" />Tom original</button>}
               <span className="sp" />
               <button className="g" onClick={() => setFonte(f => Math.max(0.7, +(f - 0.1).toFixed(2)))} aria-label="Diminuir fonte">A−</button>
               <button className="g" onClick={() => setFonte(f => Math.min(1.8, +(f + 0.1).toFixed(2)))} aria-label="Aumentar fonte">A+</button>
-              <button className={'g' + (palco ? ' ativo' : '')} onClick={alternarPalco} aria-pressed={palco} title="Fundo escuro para o palco">Palco</button>
-              <button className="g" onClick={() => setCheia(c => !c)} aria-pressed={cheia}>{cheia ? 'Sair da tela cheia' : 'Tela cheia'}</button>
-              {sel.pdf_url && <a className="g" href={sel.pdf_url} target="_blank" rel="noopener noreferrer">PDF</a>}
-              {lider && <button className="g" onClick={editar}>Alterar</button>}
-              {lider && <button className="g d" onClick={excluir}>Excluir</button>}
+              <button className={'g' + (vel ? ' ativo' : '')} onClick={() => setVel(v => (v + 1) % 4)} title="Rolagem automática"><Icone nome="play" tam={15} />{vel ? `Rolar: ${['', 'lento', 'médio', 'rápido'][vel]}` : 'Rolar'}</button>
+              <button className={'g' + (palco ? ' ativo' : '')} onClick={alternarPalco} aria-pressed={palco} title="Fundo escuro para o palco"><Icone nome="lua" />Palco</button>
+              <button className="g" onClick={() => setCheia(c => !c)} aria-pressed={cheia}><Icone nome={cheia ? 'reduzir' : 'expandir'} />{cheia ? 'Sair da tela cheia' : 'Tela cheia'}</button>
+              {sel.pdf_url && <a className="g" href={sel.pdf_url} target="_blank" rel="noopener noreferrer"><Icone nome="pdf" />PDF</a>}
+              {lider && <button className="g" onClick={editar}><Icone nome="editar" />Alterar</button>}
+              {lider && <button className="g d" onClick={excluir}><Icone nome="lixeira" />Excluir</button>}
             </div>
             {sel.cifra.trim() ? (
               <pre className="chart" style={{ fontSize: `${fonte}rem` }}>

@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import Esqueleto from '../components/Esqueleto'
+import Icone from '../components/Icone'
 import { supabase } from '../lib/supabase'
 import { opcoesTom } from '../lib/transpor'
 import { diasEntre, fmtData, hoje } from '../lib/datas'
@@ -114,7 +116,7 @@ export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; on
       <section>
         <h2>Repertório</h2>
         {carregando ? (
-          <p className="empty">Carregando...</p>
+          <Esqueleto linhas={4} />
         ) : cultos.length === 0 ? (
           <p className="empty">Crie um culto na aba Escala para montar o repertório.</p>
         ) : (
@@ -160,12 +162,12 @@ export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; on
                     {opcoesTom(m.tom).map(t => <option key={t}>{t}</option>)}
                   </select>
                   <div className="ctl">
-                    <button className="g" onClick={() => onAbrirCifra(m.id, it.tom)}>Cifra</button>
-                    {m.pdf_url && <a className="g" href={m.pdf_url} target="_blank" rel="noopener noreferrer">PDF</a>}
+                    <button className="g" onClick={() => onAbrirCifra(m.id, it.tom)}><Icone nome="nota" />Cifra</button>
+                    {m.pdf_url && <a className="g" href={m.pdf_url} target="_blank" rel="noopener noreferrer"><Icone nome="pdf" />PDF</a>}
                     {lider && <>
-                      <button className="g" onClick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir">↑</button>
-                      <button className="g" onClick={() => mover(i, 1)} disabled={i === itens.length - 1} aria-label="Descer">↓</button>
-                      <button className="g d" onClick={() => remover(it.id)}>Remover</button>
+                      <button className="g" onClick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir"><Icone nome="cima" /></button>
+                      <button className="g" onClick={() => mover(i, 1)} disabled={i === itens.length - 1} aria-label="Descer"><Icone nome="baixo" /></button>
+                      <button className="g d" onClick={() => remover(it.id)}><Icone nome="lixeira" />Remover</button>
                     </>}
                   </div>
                 </li>
@@ -181,7 +183,7 @@ export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; on
                   return <option key={m.id} value={m.id}>{m.titulo}{u ? ` (última vez ${fmtData(u)})` : ''}</option>
                 })}
               </select>
-              <button className="p" onClick={adicionar}>Adicionar ao repertório</button>
+              <button className="p" onClick={adicionar}><Icone nome="mais" />Adicionar ao repertório</button>
             </div>
           ) : (
             <p className="empty">{musicas.length === 0 ? 'Cadastre músicas na aba Cifras.' : 'Todas as músicas já estão neste repertório.'}</p>

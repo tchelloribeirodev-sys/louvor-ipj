@@ -8,11 +8,24 @@ import Repertorio from './pages/Repertorio'
 import Cifras, { type CifraInicial } from './pages/Cifras'
 import Historico from './pages/Historico'
 import Perfil from './pages/Perfil'
+import Inicio from './pages/Inicio'
+import Logo from './components/Logo'
+import Confirmar from './components/Confirmar'
 import SenhaInput from './components/SenhaInput'
 import Icone from './components/Icone'
 import Avisos from './components/Avisos'
 
-const ABAS = ['Escala', 'Repertório', 'Cifras', 'Histórico', 'Perfil']
+const ABAS = ['Início', 'Escala', 'Repertório', 'Cifras', 'Histórico', 'Perfil']
+const SUBTITULOS: Record<string, string> = {
+  'Escala': 'Quem toca em cada culto e ensaio',
+  'Repertório': 'As músicas e os tons de cada culto',
+  'Cifras': 'Letras e cifras, com troca de tom',
+  'Histórico': 'Participação de músicas e pessoas',
+  'Perfil': 'Seus dados e a sua foto',
+  'Equipe': 'Membros e acessos',
+  'Configurações': 'Envio de e-mail',
+}
+const BARRA = ['Início', 'Escala', 'Repertório', 'Cifras', 'Perfil']
 const ABAS_LIDER = ['Equipe', 'Configurações']
 
 function traduzirErroLogin(error: { message: string; code?: string; status?: number }) {
@@ -39,7 +52,7 @@ function Login() {
     <div className="login">
       <section className="login-card">
         <div className="login-marca">
-          <img src="/icon-192.png" alt="" width="64" height="64" />
+          <Logo tam={72} />
           <h1>Equipe de louvor</h1>
           <p>Entre para ver escalas, repertórios e cifras.</p>
         </div>
@@ -72,7 +85,7 @@ function TrocarSenha() {
     <div className="login">
       <section className="login-card">
         <div className="login-marca">
-          <img src="/icon-192.png" alt="" width="64" height="64" />
+          <Logo tam={72} />
           <h1>Crie sua senha</h1>
         </div>
         <p className="empty">Este é seu primeiro acesso. Escolha uma nova senha para continuar.</p>
@@ -91,7 +104,7 @@ function TrocarSenha() {
 export default function App() {
   const [sessao, setSessao] = useState<Session | null>(null)
   const [pronto, setPronto] = useState(false)
-  const [aba, setAba] = useState('Escala')
+  const [aba, setAba] = useState('Início')
   const [lider, setLider] = useState(false)
   const [cifra, setCifra] = useState<(CifraInicial & { n: number }) | null>(null)
   const [menu, setMenu] = useState(false) // gaveta lateral (só no celular), sempre inicia fechada
@@ -133,7 +146,7 @@ export default function App() {
               <path d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          <h1 className="marca">Equipe de louvor</h1>
+          <h1 className="marca"><Logo tam={34} /><span>Equipe de louvor</span></h1>
           <nav className="menu-web" aria-label="Principal">
             {abas.map(a => (
               <button key={a} className={a === aba ? 'on' : ''} onClick={() => irPara(a)}><Icone nome={a} />{a}</button>
@@ -146,7 +159,7 @@ export default function App() {
       <div className={'gaveta-fundo' + (menu ? ' aberta' : '')} onClick={() => setMenu(false)} aria-hidden="true" />
       <aside className={'gaveta' + (menu ? ' aberta' : '')} aria-label="Menu" aria-hidden={!menu} inert={!menu}>
         <div className="gaveta-topo">
-          <strong>Equipe de louvor</strong>
+          <strong className="gaveta-marca"><Logo tam={30} />Equipe de louvor</strong>
           <button className="fechar" onClick={() => setMenu(false)} aria-label="Fechar menu">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
@@ -158,9 +171,16 @@ export default function App() {
         ))}
         <button className="item sair-m" onClick={() => supabase.auth.signOut()}><Icone nome="Sair" tam={20} />Sair</button>
       </aside>
+      <nav className="barra-baixo" aria-label="Atalhos">
+        {BARRA.map(a => (
+          <button key={a} className={a === aba ? 'on' : ''} onClick={() => irPara(a)}><Icone nome={a} tam={22} /><span>{a}</span></button>
+        ))}
+      </nav>
       <Avisos />
+      <Confirmar />
       <main>
-        <h2 className="pagina-titulo">{aba}</h2>
+        {aba !== 'Início' && <><h2 className="pagina-titulo">{aba}</h2><p className="pagina-sub">{SUBTITULOS[aba]}</p></>}
+        {aba === 'Início' && <Inicio userId={sessao.user.id} onIr={irPara} />}
         {aba === 'Escala' && <Escala lider={lider} />}
         {aba === 'Perfil' && <Perfil userId={sessao.user.id} email={sessao.user.email} />}
         {aba === 'Equipe' && lider && <Equipe />}

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
 import type { Membro } from '../types'
+import Icone from '../components/Icone'
 import { avisar } from '../components/Avisos'
+import { confirmar } from '../components/Confirmar'
 import Avatar from '../components/Avatar'
 import FotoMembro from '../components/FotoMembro'
 
@@ -102,7 +104,7 @@ export default function Equipe() {
   }
 
   async function excluir(m: Membro) {
-    if (!window.confirm(`Excluir ${m.nome} da equipe?\n\nAs escalas e o histórico dessa pessoa serão apagados, e o acesso ao app será removido. Não dá para desfazer.`)) return
+    if (!(await confirmar(`As escalas e o histórico de ${m.nome} serão apagados, e o acesso ao app será removido. Não dá para desfazer.`, `Excluir ${m.nome}?`))) return
     setOcupado(m.id)
     try {
       await api('excluir-membro', 'POST', { id: m.id })
@@ -155,8 +157,8 @@ export default function Equipe() {
                 <FotoMembro membro={m} aoMudar={url => { setMembros(l => l.map(x => x.id === m.id ? { ...x, foto_url: url } : x)) }} />
               </div>
               <div className="acoes">
-                <button className="p" type="submit" disabled={ocupado === m.id}>{ocupado === m.id ? 'Salvando...' : 'Salvar'}</button>
-                <button className="g" type="button" onClick={() => setEditando(null)}>Cancelar</button>
+                <button className="p" type="submit" disabled={ocupado === m.id}><Icone nome="salvar" />{ocupado === m.id ? 'Salvando...' : 'Salvar'}</button>
+                <button className="g" type="button" onClick={() => setEditando(null)}><Icone nome="fechar" />Cancelar</button>
               </div>
             </form>
           ) : (
@@ -168,13 +170,13 @@ export default function Equipe() {
               </span>
               <Status m={m} />
               <div className="acoes">
-                <button className="g" onClick={() => editar(m)} disabled={!!editando}>Editar</button>
+                <button className="g" onClick={() => editar(m)} disabled={!!editando}><Icone nome="editar" />Editar</button>
                 {m.email && (
                   <button className="g" disabled={ocupado === m.id} onClick={() => convidar(m)}>
-                    {ocupado === m.id ? 'Enviando...' : m.convite_enviado_em ? 'Reenviar convite' : 'Enviar convite'}
+                    <Icone nome="enviar" />{ocupado === m.id ? 'Enviando...' : m.convite_enviado_em ? 'Reenviar convite' : 'Enviar convite'}
                   </button>
                 )}
-                <button className="g perigo" disabled={ocupado === m.id || !!editando} onClick={() => excluir(m)}>Excluir</button>
+                <button className="g perigo" disabled={ocupado === m.id || !!editando} onClick={() => excluir(m)}><Icone nome="lixeira" />Excluir</button>
               </div>
             </div>
           ))}

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import Avatar from './Avatar'
+import Icone from './Icone'
 import { avisar } from './Avisos'
 import { enviarFoto, removerFoto } from '../lib/foto'
 
@@ -33,9 +34,9 @@ export default function FotoMembro({ membro, aoMudar, tam = 56 }: {
       <div className="acoes">
         <input ref={ref} type="file" accept="image/*" hidden onChange={e => escolher(e.target.files?.[0])} />
         <button type="button" className="g" disabled={ocupado} onClick={() => ref.current?.click()}>
-          {ocupado ? 'Enviando...' : membro.foto_url ? 'Trocar foto' : 'Escolher foto'}
+          <Icone nome="camera" />{ocupado ? 'Enviando...' : membro.foto_url ? 'Trocar foto' : 'Escolher foto'}
         </button>
-        {membro.foto_url && <button type="button" className="g d" disabled={ocupado} onClick={remover}>Remover</button>}
+        {membro.foto_url && <button type="button" className="g d" disabled={ocupado} onClick={remover}><Icone nome="lixeira" />Remover</button>}
       </div>
     </div>
   )

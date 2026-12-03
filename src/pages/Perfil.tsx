@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import Esqueleto from '../components/Esqueleto'
 import { supabase } from '../lib/supabase'
 import FotoMembro from '../components/FotoMembro'
 import type { Membro } from '../types'
@@ -14,7 +15,7 @@ export default function Perfil({ userId, email }: { userId: string; email?: stri
   return (
     <section>
       <h2>Meu perfil</h2>
-      {!pronto ? <p className="empty">Carregando...</p> : !m ? (
+      {!pronto ? <Esqueleto linhas={2} /> : !m ? (
         <p className="empty">Seu usuário ainda não está vinculado a um membro da equipe. Fale com o líder.</p>
       ) : (
         <>

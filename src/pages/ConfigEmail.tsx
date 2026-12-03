@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import Icone from '../components/Icone'
 import { api } from '../lib/api'
 import SenhaInput from '../components/SenhaInput'
 import { avisar } from '../components/Avisos'
@@ -80,9 +81,9 @@ export default function ConfigEmail() {
           <input type="url" value={cfg.url_app} onChange={e => set('url_app', e.target.value)} />
         </label>
         <div className="add">
-          <button className="p" type="submit" disabled={!!ocupado}>{ocupado === 'salvar' ? 'Salvando...' : 'Salvar'}</button>
+          <button className="p" type="submit" disabled={!!ocupado}><Icone nome="salvar" />{ocupado === 'salvar' ? 'Salvando...' : 'Salvar'}</button>
           <button className="g" type="button" onClick={testar} disabled={!!ocupado || !temSenha}>
-            {ocupado === 'teste' ? 'Enviando...' : 'Enviar e-mail de teste'}
+            <Icone nome="email" />{ocupado === 'teste' ? 'Enviando...' : 'Enviar e-mail de teste'}
           </button>
         </div>
       </form>
