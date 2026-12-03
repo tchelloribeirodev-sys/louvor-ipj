@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { TONS, ehLinhaDeAcordes, opcoesTom, transporCifra } from '../lib/transpor'
+import { TONS, duasLinhasParaInline, ehLinhaDeAcordes, opcoesTom, transporCifra } from '../lib/transpor'
 import { CATEGORIAS, type Musica } from '../types'
 
 export interface CifraInicial { id: string; tom: string | null }
@@ -67,7 +67,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
   }
   const editar = () => {
     if (!sel) return
-    setEd({ id: sel.id, categoria: sel.categoria || CATEGORIAS[0], titulo: sel.titulo, artista: sel.artista, tom: sel.tom, pdf_url: sel.pdf_url ?? '', cifra: sel.cifra })
+    setEd({ id: sel.id, categoria: sel.categoria || CATEGORIAS[0], titulo: sel.titulo, artista: sel.artista, tom: sel.tom, pdf_url: sel.pdf_url ?? '', cifra: duasLinhasParaInline(sel.cifra) })
   }
 
   async function salvar() {
@@ -157,14 +157,25 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
                 <input type="url" inputMode="url" placeholder="https://drive.google.com/..." value={ed.pdf_url}
                   onChange={e => setEd({ ...ed, pdf_url: e.target.value })} />
               </label>
-              <label className="fld">Cifra (acordes numa linha, letra na linha de baixo)
+              <label className="fld">Cifra
                 <textarea className="cifra-ed" spellCheck={false} value={ed.cifra}
-                  placeholder={'[Verso]\nG        D\nLetra da música...'}
+                  placeholder={'[Primeira Parte]\n[G]Adorad[D]or, é tudo que eu s[Em7]ou'}
                   onChange={e => setEd({ ...ed, cifra: e.target.value })} />
               </label>
+              <p className="dica">Escreva o acorde entre colchetes, logo antes da sílaba: <code>Adorad[D]or</code>. Ao salvar, o acorde aparece alinhado em cima da sílaba. Títulos de parte ficam assim: <code>[Refrão]</code>.</p>
+              {ed.cifra.trim() && (
+                <details className="previa">
+                  <summary>Pré-visualizar como vai aparecer</summary>
+                  <pre className="chart">
+                    {transporCifra(ed.cifra, ed.tom, ed.tom).split('\n').map((l, i) => (
+                      <span key={i} className={ehSecao(l) ? 'sec' : ehLinhaDeAcordes(l) ? 'c' : undefined}>{l + '\n'}</span>
+                    ))}
+                  </pre>
+                </details>
+              )}
             </div>
             <div className="add">
-              <button className="p" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar música'}</button>
+              <button className="p" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar'}</button>
               <button className="g" onClick={() => (ed.id ? setEd(null) : voltar())}>Cancelar</button>
             </div>
           </>
@@ -189,7 +200,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
               <button className={'g' + (palco ? ' ativo' : '')} onClick={alternarPalco} aria-pressed={palco} title="Fundo escuro para o palco">Palco</button>
               <button className="g" onClick={() => setCheia(c => !c)} aria-pressed={cheia}>{cheia ? 'Sair da tela cheia' : 'Tela cheia'}</button>
               {sel.pdf_url && <a className="g" href={sel.pdf_url} target="_blank" rel="noopener noreferrer">PDF</a>}
-              {lider && <button className="g" onClick={editar}>Editar</button>}
+              {lider && <button className="g" onClick={editar}>Alterar</button>}
               {lider && <button className="g d" onClick={excluir}>Excluir</button>}
             </div>
             {sel.cifra.trim() ? (
@@ -199,7 +210,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
                 ))}
               </pre>
             ) : (
-              <p className="empty">Esta música ainda não tem cifra.{lider ? ' Toque em Editar para colar a cifra.' : ''}</p>
+              <p className="empty">Esta música ainda não tem cifra.{lider ? ' Toque em Alterar para colar a cifra.' : ''}</p>
             )}
           </>
         ) : (

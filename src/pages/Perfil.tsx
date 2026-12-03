@@ -1,0 +1,27 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import FotoMembro from '../components/FotoMembro'
+import type { Membro } from '../types'
+
+export default function Perfil({ userId, email }: { userId: string; email?: string }) {
+  const [m, setM] = useState<Membro | null>(null)
+  const [pronto, setPronto] = useState(false)
+  useEffect(() => {
+    supabase.from('membros').select('*').eq('user_id', userId).maybeSingle()
+      .then(({ data }) => { setM(data as Membro | null); setPronto(true) })
+  }, [userId])
+
+  return (
+    <section>
+      <h2>Meu perfil</h2>
+      {!pronto ? <p className="empty">Carregando...</p> : !m ? (
+        <p className="empty">Seu usuário ainda não está vinculado a um membro da equipe. Fale com o líder.</p>
+      ) : (
+        <>
+          <p style={{ margin: '0 0 1rem' }}><b>{m.nome}</b><br /><small>{email ?? m.email}</small></p>
+          <FotoMembro membro={m} tam={72} aoMudar={url => setM({ ...m, foto_url: url })} />
+        </>
+      )}
+    </section>
+  )
+}

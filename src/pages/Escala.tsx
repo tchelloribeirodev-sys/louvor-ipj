@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
+import Avatar, { GrupoAvatares } from '../components/Avatar'
 import { FUNCOES, type Culto, type EscalaItem, type Funcao, type Membro } from '../types'
 
 const hoje = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
@@ -14,15 +15,15 @@ const partes = (d: string) => {
     sem: dt.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', ''),
   }
 }
-const iniciais = (n: string) => n.trim().split(/\s+/).slice(0, 2).map(p => p[0]?.toUpperCase()).join('')
 
 type Resp = PromiseLike<{ error: { message: string } | null }>
 
-export default function Escala() {
+export default function Escala({ lider }: { lider: boolean }) {
   const [cultos, setCultos] = useState<Culto[]>([])
   const [membros, setMembros] = useState<Membro[]>([])
   const [cultoId, setCultoId] = useState<string | null>(null)
   const [escala, setEscala] = useState<EscalaItem[]>([])
+  const [todas, setTodas] = useState<EscalaItem[]>([]) // escala de todos os cultos (para as fotos nos cards)
   const [erro, setErro] = useState('')
   const [nova, setNova] = useState({ data: hoje(), titulo: '' })
 
@@ -34,16 +35,22 @@ export default function Escala() {
     setCultoId(atual => atual ?? (lista.find(c => c.data >= hoje()) ?? lista[lista.length - 1])?.id ?? null)
   }, [])
 
+  const carregarTodas = useCallback(async () => {
+    const { data } = await supabase.from('escala').select('*')
+    setTodas((data ?? []) as EscalaItem[])
+  }, [])
+
   const carregarEscala = useCallback(async () => {
+    carregarTodas()
     if (!cultoId) return setEscala([])
     const { data, error } = await supabase.from('escala').select('*').eq('culto_id', cultoId)
     if (error) return setErro(error.message)
     setEscala((data ?? []) as EscalaItem[])
-  }, [cultoId])
+  }, [cultoId, carregarTodas])
 
   useEffect(() => {
     carregarCultos()
-    supabase.from('membros').select('*').eq('ativo', true).order('nome')
+    supabase.from('membros').select('*').order('nome')
       .then(({ data }) => setMembros((data ?? []) as Membro[]))
   }, [carregarCultos])
 
@@ -55,6 +62,7 @@ export default function Escala() {
     await carregarEscala()
   }
 
+  const ativos = membros.filter(m => m.ativo)
   const estaEscalado = (f: Funcao, m: string) => escala.some(e => e.funcao === f && e.membro_id === m)
 
   const alternar = (funcao: Funcao, membroId: string) => {
@@ -105,16 +113,26 @@ export default function Escala() {
               <span className="data-bloco" aria-hidden="true">
                 <small>{partes(c.data).mes}</small><b>{partes(c.data).dia}</b>
               </span>
-              <span className="culto-info"><b>{c.titulo}</b><small>{partes(c.data).sem} · {fmt(c.data)}{c.data === hoje() ? ' · hoje' : ''}</small></span>
+              <span className="culto-info">
+                <b>{c.titulo}</b>
+                <small>{partes(c.data).sem} · {fmt(c.data)}{c.data === hoje() ? ' · hoje' : ''}</small>
+                {(() => {
+                  const ids = [...new Set(todas.filter(e => e.culto_id === c.id).map(e => e.membro_id))]
+                  const pessoas = ids.map(id => membros.find(m => m.id === id)).filter((m): m is Membro => !!m)
+                  return pessoas.length > 0 ? (
+                    <span className="culto-linha"><GrupoAvatares pessoas={pessoas} max={4} /><small>{pessoas.length} escalado{pessoas.length === 1 ? '' : 's'}</small></span>
+                  ) : <span className="culto-linha"><small>Ninguém escalado</small></span>
+                })()}
+              </span>
             </button>
           ))}
         </div>
-        <div className="add">
+        {lider && <div className="add">
           <input type="date" aria-label="Data" value={nova.data} onChange={e => setNova({ ...nova, data: e.target.value })} />
           <input placeholder="Título (ex.: Ensaio de sábado)" aria-label="Título" value={nova.titulo}
             onChange={e => setNova({ ...nova, titulo: e.target.value })} />
           <button className="p" onClick={criarCulto}>Adicionar culto</button>
-        </div>
+        </div>}
       </section>
 
       {culto && (
@@ -126,21 +144,22 @@ export default function Escala() {
                 const m = membros.find(x => x.id === e.membro_id)
                 return m ? (
                   <li key={e.id}>
-                    <span className="avatar" aria-hidden="true">{iniciais(m.nome)}</span>
+                    <Avatar nome={m.nome} foto={m.foto_url} tam={32} />
                     <span><b>{m.nome}</b><small>{e.funcao}</small></span>
                   </li>
                 ) : null
               })}
             </ul>
           )}
-          <div className="grid">
+          {!lider && escala.length === 0 && <p className="empty">Ninguém escalado ainda.</p>}
+          {lider && <div className="grid">
             {FUNCOES.map(({ nome, multi }) =>
               multi ? (
                 <div key={nome} className="multi">
                   <span className="lbl">{nome}</span>
                   <div className="chips">
-                    {membros.length === 0 && <span className="empty">Cadastre membros para escalar.</span>}
-                    {membros.map(m => (
+                    {ativos.length === 0 && <span className="empty">Cadastre membros para escalar.</span>}
+                    {ativos.map(m => (
                       <label key={m.id} className={'chip' + (estaEscalado(nome, m.id) ? ' on' : '')}>
                         <input type="checkbox" checked={estaEscalado(nome, m.id)} onChange={() => alternar(nome, m.id)} />
                         {m.nome}
@@ -156,13 +175,13 @@ export default function Escala() {
                     onChange={e => definirUnico(nome, e.target.value)}
                   >
                     <option value="">Vaga em aberto</option>
-                    {membros.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                    {ativos.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
                   </select>
                 </label>
               ),
             )}
-          </div>
-          <button className="g d" onClick={excluirCulto}>Excluir este culto</button>
+          </div>}
+          {lider && <button className="g d" onClick={excluirCulto}>Excluir este culto</button>}
         </section>
       )}
     </>

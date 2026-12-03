@@ -234,7 +234,29 @@ button.g.ativo{background:var(--acs);border-color:var(--ac);color:var(--ac)}
 .tag.pend{border-color:var(--ch);color:var(--ch)}
 .row .acoes{display:flex;gap:.4rem;flex-wrap:wrap}
 .row.membro{flex-wrap:wrap}
-.row.membro>span:first-child{min-width:10rem}
+.row.membro>span:not(.avatar){min-width:10rem}
+.row.membro>.avatar{min-width:0}
 form.row.editar-membro{flex-wrap:wrap;cursor:default;border-color:var(--ac)}
 form.row.editar-membro input:not([type=checkbox]){flex:1 1 12rem;min-width:0}
 .chip[aria-disabled=true]{opacity:.5;cursor:default}
+
+/* fotos / avatares */
+.avatar.av-img{object-fit:cover;background:var(--bg);padding:0}
+.avatar{flex:0 0 auto}
+.grupo-av{display:inline-flex;align-items:center}
+.grupo-av .avatar{border:2px solid var(--sf);margin-left:-6px}
+.grupo-av .avatar:first-child{margin-left:0}
+.row.on .grupo-av .avatar{border-color:var(--acs)}
+.av-mais{display:grid;place-items:center;height:22px;min-width:22px;padding:0 .3rem;margin-left:-6px;border-radius:999px;background:var(--bg);border:2px solid var(--sf);font-size:.65rem;font-weight:700;color:var(--mut)}
+.culto-linha{display:flex;align-items:center;gap:.5rem;margin-top:.25rem}
+.culto-linha small{color:var(--mut)}
+.foto-membro{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}
+.foto-membro .acoes{display:flex;gap:.4rem;flex-wrap:wrap}
+details.previa{margin-top:.6rem}
+details.previa summary{cursor:pointer;color:var(--ac);font-weight:600;margin-bottom:.5rem}
+.dica{font-size:.85rem;color:var(--mut);margin:.2rem 0 0}
+
+/* avatar nunca estica (".row span{flex:1}" afetava os círculos) */
+.row .avatar,.row .grupo-av,.row .av-mais,.row .culto-linha,.equipe-escalada .avatar{flex:none}
+.avatar{aspect-ratio:1/1;border-radius:50%}
+.perigo{color:var(--wr);border-color:var(--wr)}

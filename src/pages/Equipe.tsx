@@ -3,6 +3,8 @@ import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
 import type { Membro } from '../types'
 import { avisar } from '../components/Avisos'
+import Avatar from '../components/Avatar'
+import FotoMembro from '../components/FotoMembro'
 
 type Dados = { nome: string; email: string; lider: boolean }
 const vazio: Dados = { nome: '', email: '', lider: false }
@@ -99,6 +101,19 @@ export default function Equipe() {
     carregar()
   }
 
+  async function excluir(m: Membro) {
+    if (!window.confirm(`Excluir ${m.nome} da equipe?\n\nAs escalas e o histórico dessa pessoa serão apagados, e o acesso ao app será removido. Não dá para desfazer.`)) return
+    setOcupado(m.id)
+    try {
+      await api('excluir-membro', 'POST', { id: m.id })
+      avisar(`${m.nome} foi excluído da equipe.`)
+    } catch (err) {
+      avisar((err as Error).message, false)
+    }
+    setOcupado('')
+    carregar()
+  }
+
   return (
     <>
       <section>
@@ -136,6 +151,9 @@ export default function Equipe() {
                 <input type="checkbox" checked={ed.lider} onChange={e => setEd({ ...ed, lider: e.target.checked })} />
                 Líder
               </label>
+              <div style={{ flexBasis: '100%' }}>
+                <FotoMembro membro={m} aoMudar={url => { setMembros(l => l.map(x => x.id === m.id ? { ...x, foto_url: url } : x)) }} />
+              </div>
               <div className="acoes">
                 <button className="p" type="submit" disabled={ocupado === m.id}>{ocupado === m.id ? 'Salvando...' : 'Salvar'}</button>
                 <button className="g" type="button" onClick={() => setEditando(null)}>Cancelar</button>
@@ -143,6 +161,7 @@ export default function Equipe() {
             </form>
           ) : (
             <div key={m.id} className="row membro">
+              <Avatar nome={m.nome} foto={m.foto_url} tam={32} />
               <span>
                 <b>{m.nome}{m.lider ? ' (líder)' : ''}</b>
                 <small>{m.email ?? 'Sem e-mail cadastrado'}</small>
@@ -155,6 +174,7 @@ export default function Equipe() {
                     {ocupado === m.id ? 'Enviando...' : m.convite_enviado_em ? 'Reenviar convite' : 'Enviar convite'}
                   </button>
                 )}
+                <button className="g perigo" disabled={ocupado === m.id || !!editando} onClick={() => excluir(m)}>Excluir</button>
               </div>
             </div>
           ))}

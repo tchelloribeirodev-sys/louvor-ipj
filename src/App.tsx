@@ -7,11 +7,12 @@ import ConfigEmail from './pages/ConfigEmail'
 import Repertorio from './pages/Repertorio'
 import Cifras, { type CifraInicial } from './pages/Cifras'
 import Historico from './pages/Historico'
+import Perfil from './pages/Perfil'
 import SenhaInput from './components/SenhaInput'
 import Icone from './components/Icone'
 import Avisos from './components/Avisos'
 
-const ABAS = ['Escala', 'Repertório', 'Cifras', 'Histórico']
+const ABAS = ['Escala', 'Repertório', 'Cifras', 'Histórico', 'Perfil']
 const ABAS_LIDER = ['Equipe', 'Configurações']
 
 function traduzirErroLogin(error: { message: string; code?: string; status?: number }) {
@@ -160,7 +161,8 @@ export default function App() {
       <Avisos />
       <main>
         <h2 className="pagina-titulo">{aba}</h2>
-        {aba === 'Escala' && <Escala />}
+        {aba === 'Escala' && <Escala lider={lider} />}
+        {aba === 'Perfil' && <Perfil userId={sessao.user.id} email={sessao.user.email} />}
         {aba === 'Equipe' && lider && <Equipe />}
         {aba === 'Configurações' && lider && <ConfigEmail />}
         {aba === 'Repertório' && (
