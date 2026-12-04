@@ -78,7 +78,7 @@ export default function Equipe() {
 
   function editar(m: Membro) {
     setEditando(m.id)
-    setEd({ nome: m.nome, email: m.email ?? '', lider: m.lider, som: !!m.som, genero: (m.genero ?? '') as '' | 'M' | 'F' })
+    setEd({ nome: m.nome, email: m.email ?? '', lider: m.lider, som: !!m.som, genero: m.genero ?? ''})
     setHedit(Object.fromEntries(habs.filter(h => h.membro_id === m.id).map(h => [h.funcao, h.nivel])))
   }
 
@@ -187,8 +187,8 @@ export default function Equipe() {
               </label>
               <select
                 aria-label="Gênero"
-                value={novo.genero} // ou ed.genero no editar
-                onChange={e => setNovo({ ...novo, genero: e.target.value as GeneroForm })}
+                value={ed.genero}
+                onChange={e => setEd({ ...ed, genero: e.target.value as GeneroForm })}
               >
                 <option value="">Gênero (opcional)</option>
                 <option value="M">Homem</option>

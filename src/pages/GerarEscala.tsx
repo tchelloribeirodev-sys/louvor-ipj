@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
 import {
@@ -8,6 +8,7 @@ import {
   type EscalaItem,
   type Funcao,
   type Habilidade,
+  type Indisponibilidade,
   type Membro,
   type RegraEscala,
 } from '../types'
@@ -17,7 +18,7 @@ import Icone from '../components/Icone'
 import Avatar from '../components/Avatar'
 import { avisar } from '../components/Avisos'
 import { confirmar } from '../components/Confirmar'
-import { validarEscalaContraRegras } from '../lib/validarRegras'
+import { validarDisponibilidadeEGenero, validarEscalaContraRegras } from '../lib/validarRegras'
 
 const hoje = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
 const fmtData = (d: string) =>
@@ -34,14 +35,29 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
   const [membros, setMembros] = useState<Membro[]>([])
   const [habs, setHabs] = useState<Habilidade[]>([])
   const [regras, setRegras] = useState<RegraEscala[]>([])
+  const [indisponibilidades, setIndisponibilidades] = useState<Indisponibilidade[]>([])
   const [escalaAtual, setEscalaAtual] = useState<EscalaItem[]>([])
 
   const filtro = useFiltroMes()
+  const mesAtual = filtro.mes
+  const setMes = filtro.setMes
   const mesIniciado = useRef(false)
 
   const [selecionados, setSelecionados] = useState<Record<string, boolean>>({})
   const [qtdVocal, setQtdVocal] = useState(2)
+  const [alvoHomens, setAlvoHomens] = useState(2)
+  const [alvoMulheres, setAlvoMulheres] = useState(2)
+  const [homemAvancadoSozinho, setHomemAvancadoSozinho] = useState(true)
+
+  // Regra livre (geral/permanente no banco)
+  const [usarRegraLivre, setUsarRegraLivre] = useState(false)
+  const [textoRegraLivre, setTextoRegraLivre] = useState('')
+  const [salvandoRegraLivre, setSalvandoRegraLivre] = useState(false)
+  const [chaveRegras, setChaveRegras] = useState(0)
+
+  // Regra específica apenas para o mês em geração
   const [instrucaoExtra, setInstrucaoExtra] = useState('')
+
   const [gerando, setGerando] = useState(false)
   const [aplicando, setAplicando] = useState(false)
 
@@ -49,33 +65,37 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
   const [proposta, setProposta] = useState<CultoProposto[] | null>(null)
 
   const carregar = useCallback(async () => {
-    const [c, m, h, e] = await Promise.all([
+    const [c, m, h, e, i] = await Promise.all([
       supabase.from('cultos').select('*').order('data'),
       supabase.from('membros').select('*').order('nome'),
       supabase.from('membro_funcoes').select('*'),
       supabase.from('escala').select('*'),
+      supabase.from('indisponibilidades').select('*'),
     ])
     setCultos((c.data ?? []) as Culto[])
     setMembros((m.data ?? []) as Membro[])
     setHabs((h.data ?? []) as Habilidade[])
     setEscalaAtual((e.data ?? []) as EscalaItem[])
+    setIndisponibilidades((i.data ?? []) as Indisponibilidade[])
   }, [])
 
   useEffect(() => {
     carregar()
   }, [carregar])
 
+  // Define o mês inicial apenas uma vez quando os cultos carregam
   useEffect(() => {
     if (mesIniciado.current || cultos.length === 0) return
     mesIniciado.current = true
     const alvo = cultos.find(c => c.data >= hoje()) ?? cultos[cultos.length - 1]
-    filtro.setMes(alvo.data.slice(0, 7))
-  }, [cultos, filtro])
+    setMes(alvo.data.slice(0, 7))
+  }, [cultos, setMes])
 
-  const cultosDoMes = useMemo(() => filtrarMes(cultos, filtro.mes), [cultos, filtro])
+  const cultosDoMes = useMemo(() => filtrarMes(cultos, mesAtual), [cultos, mesAtual])
 
-  // Marca automaticamente os cultos do mês que ainda estão sem escala
+  // Ao trocar de mês, limpa a regra específica do mês anterior e pré-marca cultos ainda sem escala
   useEffect(() => {
+    setInstrucaoExtra('')
     const mapa: Record<string, boolean> = {}
     for (const c of cultosDoMes) {
       const jaTemEscala = escalaAtual.some(e => e.culto_id === c.id)
@@ -84,7 +104,8 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
     setSelecionados(mapa)
     setProposta(null)
     setObsGerais('')
-  }, [cultosDoMes, escalaAtual])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mesAtual, cultosDoMes])
 
   const ativos = useMemo(() => membros.filter(m => m.ativo && !m.som), [membros])
 
@@ -96,9 +117,49 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
   const habilitadosPara = (funcao: Funcao) =>
     ativos.filter(m => habs.some(h => h.membro_id === m.id && h.funcao === funcao))
 
+  async function salvarRegraLivre(e: FormEvent) {
+    e.preventDefault()
+    const texto = textoRegraLivre.trim()
+    if (!texto) return avisar('Digite a regra livre antes de salvar.', false)
+
+    setSalvandoRegraLivre(true)
+    const { error } = await supabase.from('regras_escala').insert({
+      tipo: 'texto',
+      membro_a_id: null,
+      membro_b_id: null,
+      domingos_sem_repetir: 1,
+      descricao: texto,
+      ativo: true,
+    })
+    setSalvandoRegraLivre(false)
+
+    if (error) return avisar(error.message, false)
+
+    setTextoRegraLivre('')
+    setChaveRegras(k => k + 1)
+    avisar('Regra livre adicionada às regras gerais da escala.')
+  }
+
   async function gerar() {
     const ids = cultosDoMes.filter(c => selecionados[c.id]).map(c => c.id)
     if (ids.length === 0) return avisar('Selecione ao menos um culto do mês.', false)
+
+    // Se o usuário digitou uma regra livre e esqueceu de clicar em incluir, inclui na hora como regra geral
+    const pendenteLivre = usarRegraLivre ? textoRegraLivre.trim() : ''
+    if (pendenteLivre) {
+      const { error } = await supabase.from('regras_escala').insert({
+        tipo: 'texto',
+        membro_a_id: null,
+        membro_b_id: null,
+        domingos_sem_repetir: 1,
+        descricao: pendenteLivre,
+        ativo: true,
+      })
+      if (!error) {
+        setTextoRegraLivre('')
+        setChaveRegras(k => k + 1)
+      }
+    }
 
     setGerando(true)
     try {
@@ -108,9 +169,9 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
       }>('gerar-escala', 'POST', {
         culto_ids: ids,
         qtd_vocal: qtdVocal,
-        alvo_homens: 2,
-        alvo_mulheres: 2,
-        homem_avancado_sozinho: true,
+        alvo_homens: alvoHomens,
+        alvo_mulheres: alvoMulheres,
+        homem_avancado_sozinho: homemAvancadoSozinho,
         instrucao_extra: instrucaoExtra,
       })
       setObsGerais(resp.observacoes_gerais)
@@ -122,7 +183,6 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
     setGerando(false)
   }
 
-  // Permite ajustar manualmente a sugestão antes de salvar no banco
   function trocarUnicoProposta(cultoId: string, funcao: Funcao, membroId: string) {
     setProposta(prev =>
       prev
@@ -164,8 +224,34 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
     const itens = proposta.flatMap(p =>
       p.escalados.map(e => ({ culto_id: p.culto_id, funcao: e.funcao, membro_id: e.membro_id })),
     )
-    return validarEscalaContraRegras(cultosAlvo, itens, regras, membros)
-  }, [proposta, cultosDoMes, regras, membros])
+
+    const mensagensRegras = validarEscalaContraRegras(cultosAlvo, itens, regras, membros).map(
+      c => c.mensagem,
+    )
+
+    const mensagensDispGenero = proposta.flatMap(p => {
+      const culto = cultosAlvo.find(c => c.id === p.culto_id)
+      if (!culto) return []
+      const idsUnicos = [...new Set(p.escalados.map(e => e.membro_id))]
+      return validarDisponibilidadeEGenero(culto, idsUnicos, membros, habs, indisponibilidades, {
+        alvoHomens,
+        alvoMulheres,
+        homemAvancadoPodeFicarSozinho: homemAvancadoSozinho,
+      })
+    })
+
+    return [...mensagensRegras, ...mensagensDispGenero]
+  }, [
+    proposta,
+    cultosDoMes,
+    regras,
+    membros,
+    habs,
+    indisponibilidades,
+    alvoHomens,
+    alvoMulheres,
+    homemAvancadoSozinho,
+  ])
 
   async function aplicarEscala() {
     if (!proposta || proposta.length === 0) return
@@ -211,16 +297,16 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
 
   return (
     <>
-      <GerenciadorRegras membros={membros} aoAlterar={setRegras} />
+      <GerenciadorRegras key={chaveRegras} membros={membros} aoAlterar={setRegras} />
 
       <section>
         <h2>Gerar escala do mês</h2>
         <p className="empty">
-          Escolha o período, marque os cultos que deseja preencher e gere uma proposta equilibrada considerando os níveis e as regras ativas.
+          Escolha o período, marque os cultos que deseja preencher e gere uma proposta equilibrada considerando os níveis, disponibilidades e regras.
         </p>
 
         <div style={{ marginBottom: '1rem' }}>
-          <SeletorMes datas={cultos.map(c => c.data)} mes={filtro.mes} onMes={filtro.setMes} />
+          <SeletorMes datas={cultos.map(c => c.data)} mes={mesAtual} onMes={setMes} />
         </div>
 
         {cultosDoMes.length === 0 ? (
@@ -256,10 +342,80 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
                   ))}
                 </select>
               </label>
+
+              <label className="fld">
+                Alvo de homens por culto
+                <select value={alvoHomens} onChange={e => setAlvoHomens(Number(e.target.value))}>
+                  {[1, 2, 3].map(n => (
+                    <option key={n} value={n}>{n} {n === 1 ? 'homem' : 'homens'}</option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="fld">
+                Alvo de mulheres por culto
+                <select value={alvoMulheres} onChange={e => setAlvoMulheres(Number(e.target.value))}>
+                  {[1, 2, 3].map(n => (
+                    <option key={n} value={n}>{n} {n === 1 ? 'mulher' : 'mulheres'}</option>
+                  ))}
+                </select>
+              </label>
             </div>
 
+            <div className="chips">
+              <label className="chip">
+                <input
+                  type="checkbox"
+                  checked={homemAvancadoSozinho}
+                  onChange={e => setHomemAvancadoSozinho(e.target.checked)}
+                />
+                Homem com nível Avançado pode ficar sozinho na escala masculina
+              </label>
+
+              <label className={'chip' + (usarRegraLivre ? ' on' : '')}>
+                <input
+                  type="checkbox"
+                  checked={usarRegraLivre}
+                  onChange={e => setUsarRegraLivre(e.target.checked)}
+                />
+                Regra livre (geral / permanente)
+              </label>
+            </div>
+
+            {usarRegraLivre && (
+              <div
+                style={{
+                  border: '1px solid var(--ln)',
+                  borderRadius: '10px',
+                  padding: '.8rem',
+                  background: 'var(--bg)',
+                }}
+              >
+                <label className="fld">
+                  Regra livre (vale para todas as gerações futuras)
+                  <textarea
+                    rows={2}
+                    value={textoRegraLivre}
+                    onChange={e => setTextoRegraLivre(e.target.value)}
+                    placeholder="Ex.: Quando o tecladista for iniciante, priorizar violão avançado e bateria intermediária."
+                  />
+                </label>
+                <div className="add" style={{ marginTop: '.5rem' }}>
+                  <button
+                    type="button"
+                    className="g"
+                    disabled={salvandoRegraLivre || !textoRegraLivre.trim()}
+                    onClick={salvarRegraLivre}
+                  >
+                    <Icone nome="mais" />
+                    {salvandoRegraLivre ? 'Incluindo...' : 'Incluir regra livre'}
+                  </button>
+                </div>
+              </div>
+            )}
+
             <label className="fld">
-              Instrução específica para este mês (opcional)
+              Regra específica para este mês (vale apenas para {mesAtual})
               <textarea
                 rows={2}
                 value={instrucaoExtra}
@@ -297,11 +453,15 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
           {obsGerais && <p className="empty">{obsGerais}</p>}
 
           {conflitos.length > 0 && (
-            <div className="erro" role="alert" style={{ padding: '.7rem', border: '1px solid var(--wr)', borderRadius: '10px' }}>
+            <div
+              className="erro"
+              role="alert"
+              style={{ padding: '.7rem', border: '1px solid var(--wr)', borderRadius: '10px', marginBottom: '.9rem' }}
+            >
               <b>Atenção — pontos que merecem revisão:</b>
               <ul style={{ margin: '.4rem 0 0', paddingLeft: '1.2rem' }}>
-                {conflitos.map((c, idx) => (
-                  <li key={idx}>{c.mensagem}</li>
+                {conflitos.map((msg, idx) => (
+                  <li key={idx}>{msg}</li>
                 ))}
               </ul>
             </div>
@@ -337,6 +497,9 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
                                     e => e.funcao === nome && e.membro_id === m.id,
                                   )
                                   const niv = nivelDe(m.id, nome)
+                                  const indisp = indisponibilidades.some(
+                                    i => i.membro_id === m.id && i.data === culto.data,
+                                  )
                                   return (
                                     <label key={m.id} className={'chip' + (marcado ? ' on' : '')}>
                                       <input
@@ -346,6 +509,7 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
                                       />
                                       {m.nome}
                                       {niv && <small>({niv})</small>}
+                                      {indisp && <small style={{ color: 'var(--wr)' }}> · Indisponível</small>}
                                     </label>
                                   )
                                 })}
@@ -371,9 +535,14 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
                               <option value="">Vaga em aberto</option>
                               {lista.map(m => {
                                 const niv = nivelDe(m.id, nome)
+                                const indisp = indisponibilidades.some(
+                                  i => i.membro_id === m.id && i.data === culto.data,
+                                )
                                 return (
                                   <option key={m.id} value={m.id}>
-                                    {m.nome}{niv ? ` (${niv})` : ''}
+                                    {m.nome}
+                                    {niv ? ` (${niv})` : ''}
+                                    {indisp ? ' [Indisponível]' : ''}
                                   </option>
                                 )
                               })}

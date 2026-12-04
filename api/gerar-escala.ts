@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
-import { admin, decifrar, ErroHttp, exigirLider, modeloGemini } from './_lib.js'
+import { admin, decifrar, ErroHttp, exigirLider } from './_lib.js'
 
 const NIVEIS_TXT: Record<number, string> = {
   1: 'Iniciante',
@@ -11,6 +11,13 @@ const GENERO_TXT: Record<string, string> = {
   M: 'Masculino (Homem)',
   F: 'Feminino (Mulher)',
 }
+
+const MODELOS_VALIDOS = new Set([
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-2.5-flash-lite',
+  'gemini-2.5-pro',
+])
 
 const SCHEMA_RESPOSTA = {
   type: 'OBJECT',
@@ -78,7 +85,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     const apiKey = decifrar(cfg.api_key_cripto)
-    const modelo = modeloGemini(cfg.modelo)
+    const modeloBruto = String(cfg.modelo ?? '').trim().replace(/^models\//, '')
+    const modelo = MODELOS_VALIDOS.has(modeloBruto) ? modeloBruto : 'gemini-3.5-flash-lite'
 
     // 2. Dados do banco: cultos alvo, membros ativos (não-som), habilidades, regras e indisponibilidades
     const [cultosRes, membrosRes, habsRes, regrasRes, indispRes] = await Promise.all([
@@ -115,7 +123,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const nomeMembro = (id: string) => membros.find(m => m.id === id)?.nome ?? id
 
-    // Monta perfil estruturado da equipe com gênero, habilidades e datas indisponíveis
+    // Perfil estruturado da equipe com gênero, habilidades e datas indisponíveis
     const equipeEstruturada = membros.map(m => {
       const funcoes = habs
         .filter(h => h.membro_id === m.id)
@@ -141,8 +149,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
     })
 
-    // Formata regras estruturadas e em texto
-    const regrasFormatadas = regras.map(r => {
+    // Regras gerais e permanentes (estruturadas + regras livres de texto)
+    const regrasGeraisPermanentes = regras.map(r => {
       if (r.tipo === 'nao_mesmo_dia') {
         return {
           tipo: 'PROIBIDO_MESMO_DIA',
@@ -165,7 +173,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         }
       }
       return {
-        tipo: 'DIRETRIZ_TEXTO',
+        tipo: 'REGRA_LIVRE_GERAL',
         regra: r.descricao,
       }
     })
@@ -199,15 +207,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       '4. Respeite o equilíbrio de gênero configurado em "criterio_genero": padrão de até/cerca de 2 homens e 2 mulheres por culto, permitindo 1 homem ou 1 mulher quando houver falta de disponibilidade ou quando se aplicar a regra de homem de nível Avançado sozinho.',
       '5. Evite escalar a mesma pessoa em duas funções diferentes no mesmo culto, salvo extrema falta de músicos.',
       '6. Distribua a carga de forma equilibrada entre todos os membros ativos ao longo do período.',
-      '7. Respeite rigorosamente as regras de pares (PROIBIDO_MESMO_DIA e OBRIGATORIO_JUNTOS), intervalo entre domingos (considerando também o histórico recente antes do período) e as diretrizes de equilíbrio técnico por nível (1=Iniciante, 2=Intermediário, 3=Avançado).',
-      '8. No campo "justificativa" de cada culto, explique brevemente em português como o nível técnico, o equilíbrio de homens/mulheres e as regras foram atendidos.',
+      '7. Respeite rigorosamente as regras gerais permanentes (pares proibidos/obrigatórios, intervalo entre domingos considerando também o histórico recente e todas as regras livres de equilíbrio técnico por nível).',
+      '8. Aplique também a instrução específica do mês (se informada) como diretriz pontual deste período.',
+      '9. No campo "justificativa" de cada culto, explique brevemente em português como o nível técnico, o equilíbrio de homens/mulheres e as regras foram atendidos.',
       '',
-      instrucaoExtra ? `INSTRUÇÃO ADICIONAL PARA ESTA GERAÇÃO:\n${instrucaoExtra}\n` : '',
+      instrucaoExtra
+        ? `INSTRUÇÃO ESPECÍFICA APENAS PARA ESTE MÊS:\n${instrucaoExtra}\n`
+        : '',
       'DADOS (JSON):',
       JSON.stringify({
         cultos_para_escalar: cultos,
         criterio_genero: criterioGenero,
-        regras_ativas: regrasFormatadas,
+        regras_gerais_permanentes: regrasGeraisPermanentes,
+        instrucao_especifica_do_mes: instrucaoExtra || null,
         historico_cultos_anteriores: historicoRecente,
         equipe_disponivel: equipeEstruturada,
       }),
@@ -236,7 +248,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (resp.status === 429) {
         throw new ErroHttp(429, 'Limite de requisições do Gemini atingido. Aguarde alguns segundos e tente novamente.')
       }
-      throw new ErroHttp(502, `Erro na API do Gemini: ${msg}`)
+      throw new ErroHttp(502, `Erro na API do Gemini (${modelo}): ${msg}`)
     }
 
     const json = await resp.json()
@@ -254,7 +266,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }[]
     }
 
-    // Mapa rápido de indisponibilidades: `${membro_id}|${data}`
+    // Bloqueio final de segurança: impede IDs inválidos e membros indisponíveis na data
     const indisponiveisChaves = new Set(
       indisponibilidades.map(i => `${i.membro_id}|${i.data}`),
     )
