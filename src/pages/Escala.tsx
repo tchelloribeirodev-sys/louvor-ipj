@@ -2,8 +2,9 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import Icone from '../components/Icone'
 import { confirmar } from '../components/Confirmar'
+import { avisar } from '../components/Avisos'
 import Avatar, { GrupoAvatares } from '../components/Avatar'
-import { FUNCOES, type Culto, type EscalaItem, type Funcao, type Membro } from '../types'
+import { FUNCOES, type Culto, type EscalaItem, type Funcao, type Membro, type Musica, type RepertorioItem } from '../types'
 
 const hoje = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
 const fmt = (d: string) =>
@@ -20,12 +21,15 @@ const partes = (d: string) => {
 
 type Resp = PromiseLike<{ error: { message: string } | null }>
 
-export default function Escala({ lider }: { lider: boolean }) {
+export default function Escala({ lider, onAbrirCifra }: { lider: boolean; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
   const [cultos, setCultos] = useState<Culto[]>([])
   const [membros, setMembros] = useState<Membro[]>([])
   const [cultoId, setCultoId] = useState<string | null>(null)
   const [escala, setEscala] = useState<EscalaItem[]>([])
   const [todas, setTodas] = useState<EscalaItem[]>([]) // escala de todos os cultos (para as fotos nos cards)
+  const [rep, setRep] = useState<RepertorioItem[]>([])
+  const [musicas, setMusicas] = useState<Musica[]>([])
+  const [anteriores, setAnteriores] = useState(false)
   const [erro, setErro] = useState('')
   const [nova, setNova] = useState({ data: hoje(), titulo: '' })
 
@@ -57,6 +61,17 @@ export default function Escala({ lider }: { lider: boolean }) {
   }, [carregarCultos])
 
   useEffect(() => { carregarEscala() }, [carregarEscala])
+
+  useEffect(() => {
+    (async () => {
+      const r = await supabase.from('repertorio').select('*').order('ordem')
+      setRep((r.data ?? []) as RepertorioItem[])
+      const cols = 'id, titulo, artista, tom, categoria, pdf_url'
+      let m = await supabase.from('musicas').select(cols + ', link_url')
+      if (m.error) m = await supabase.from('musicas').select(cols) as typeof m // coluna link_url ainda não criada
+      setMusicas((m.data ?? []) as unknown as Musica[])
+    })()
+  }, [])
 
   async function executar(fn: () => Resp) {
     const { error } = await fn()
@@ -100,91 +115,162 @@ export default function Escala({ lider }: { lider: boolean }) {
     await carregarCultos()
   }
 
-  const culto = cultos.find(c => c.id === cultoId)
+  const pessoasDe = (id: string) => {
+    const ids = [...new Set(todas.filter(e => e.culto_id === id).map(e => e.membro_id))]
+    return ids.map(i => membros.find(m => m.id === i)).filter((m): m is Membro => !!m)
+  }
+  const musicasDe = (id: string) =>
+    rep.filter(r => r.culto_id === id).map(r => ({ item: r, m: musicas.find(x => x.id === r.musica_id) })).filter(x => x.m)
+
+  async function copiarResumo(c: Culto) {
+    const porFuncao = FUNCOES.map(f => {
+      const nomes = todas.filter(e => e.culto_id === c.id && e.funcao === f.nome)
+        .map(e => membros.find(m => m.id === e.membro_id)?.nome).filter(Boolean)
+      return nomes.length ? `• ${f.nome}: ${nomes.join(', ')}` : null
+    }).filter(Boolean)
+    const mus = musicasDe(c.id).map((x, i) => `${i + 1}. ${x.m!.titulo} (${x.item.tom})`)
+    const data = new Date(c.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })
+    const txt = [`*${c.titulo}* — ${data}`, '', '*Equipe*', ...(porFuncao.length ? porFuncao : ['(ninguém escalado)']), '', '*Músicas*', ...(mus.length ? mus : ['(repertório em aberto)'])].join('\n')
+    try { await navigator.clipboard.writeText(txt); avisar('Resumo copiado. É só colar no grupo.') }
+    catch { avisar('Não foi possível copiar neste navegador.', false) }
+  }
+
+  const futuros = cultos.filter(c => c.data >= hoje())
+  const passados = cultos.filter(c => c.data < hoje()).reverse()
+
+  function Card({ c }: { c: Culto }) {
+    const aberto = c.id === cultoId
+    const pessoas = pessoasDe(c.id)
+    const mus = musicasDe(c.id)
+    return (
+      <div className={'culto-card' + (aberto ? ' aberto' : '')}>
+        <button className="culto-topo" aria-expanded={aberto} onClick={() => setCultoId(aberto ? null : c.id)}>
+          <span className="data-bloco" aria-hidden="true"><small>{partes(c.data).mes}</small><b>{partes(c.data).dia}</b></span>
+          <span className="culto-info">
+            <b>{c.titulo}</b>
+            <small>{partes(c.data).sem} · {fmt(c.data)}{c.data === hoje() ? ' · hoje' : ''}</small>
+            <span className="culto-linha">
+              {pessoas.length > 0
+                ? <><GrupoAvatares pessoas={pessoas} max={4} /><small>{pessoas.length} escalado{pessoas.length === 1 ? '' : 's'}</small></>
+                : <small>Ninguém escalado</small>}
+            </span>
+          </span>
+          <svg className="seta" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+        </button>
+
+        {aberto && (
+          <div className="culto-corpo">
+            <div className="colunas">
+              <div>
+                <h3 className="col-titulo">Equipe escalada</h3>
+                {escala.length === 0 ? <p className="vazio-txt">Ninguém escalado ainda.</p> : (
+                  <ul className="equipe-lista">
+                    {escala.map(e => {
+                      const m = membros.find(x => x.id === e.membro_id)
+                      return m && (
+                        <li key={e.id}>
+                          <Avatar nome={m.nome} foto={m.foto_url} tam={32} />
+                          <span><b>{m.nome}</b><small>{e.funcao}</small></span>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                )}
+              </div>
+              <div>
+                <h3 className="col-titulo">Repertório <span>({mus.length})</span></h3>
+                {mus.length === 0 ? <p className="vazio-txt">Repertório ainda em aberto.</p> : (
+                  <ol className="musicas-lista">
+                    {mus.map(({ item, m }, i) => (
+                      <li key={item.id}>
+                        <span className="n">{i + 1}.</span>
+                        <span className="t"><b>{m!.titulo}</b><small>{m!.categoria}{m!.artista ? ` · ${m!.artista}` : ''}</small></span>
+                        <span className="tom-pill">{item.tom}</span>
+                        <span className="links">
+                          <button className="g" onClick={() => onAbrirCifra(m!.id, item.tom, mus.map(x => ({ id: x.m!.id, tom: x.item.tom })), `${c.titulo} · ${fmt(c.data)}`)}><Icone nome="nota" />Cifra</button>
+                          {m!.link_url && <a className="g" href={m!.link_url} target="_blank" rel="noopener noreferrer"><Icone nome="play" />Link</a>}
+                          {m!.pdf_url && <a className="g" href={m!.pdf_url} target="_blank" rel="noopener noreferrer"><Icone nome="pdf" />PDF</a>}
+                        </span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </div>
+
+            <div className="culto-rodape">
+              <button className="g" onClick={() => copiarResumo(c)}><Icone nome="copiar" />Copiar resumo para o WhatsApp</button>
+            </div>
+
+            {lider && (
+              <details className="editar-escala">
+                <summary><Icone nome="editar" />Editar escala</summary>
+                <div className="grid">
+                  {FUNCOES.map(({ nome, multi }) =>
+                    multi ? (
+                      <div key={nome} className="multi">
+                        <span className="lbl">{nome}</span>
+                        <div className="chips">
+                          {ativos.length === 0 && <span className="empty">Cadastre membros para escalar.</span>}
+                          {ativos.map(m => (
+                            <label key={m.id} className={'chip' + (estaEscalado(nome, m.id) ? ' on' : '')}>
+                              <input type="checkbox" checked={estaEscalado(nome, m.id)} onChange={() => alternar(nome, m.id)} />
+                              {m.nome}
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    ) : (
+                      <label key={nome} className="fld">
+                        {nome}
+                        <select value={escala.find(e => e.funcao === nome)?.membro_id ?? ''} onChange={e => definirUnico(nome, e.target.value)}>
+                          <option value="">Vaga em aberto</option>
+                          {ativos.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                        </select>
+                      </label>
+                    ),
+                  )}
+                </div>
+                <p style={{ margin: '.8rem 0 0' }}>
+                  <button className="g d" onClick={excluirCulto}><Icone nome="lixeira" />Excluir este culto</button>
+                </p>
+              </details>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <>
       {erro && <p className="erro" role="alert">{erro}</p>}
 
-      <section>
-        <h2>Cultos e ensaios</h2>
-        <div className="list">
-          {cultos.length === 0 && <p className="empty">Nenhum culto ainda. Adicione o primeiro abaixo.</p>}
-          {cultos.map(c => (
-            <button key={c.id} className={'row' + (c.id === cultoId ? ' on' : '')} onClick={() => setCultoId(c.id)}>
-              <span className="data-bloco" aria-hidden="true">
-                <small>{partes(c.data).mes}</small><b>{partes(c.data).dia}</b>
-              </span>
-              <span className="culto-info">
-                <b>{c.titulo}</b>
-                <small>{partes(c.data).sem} · {fmt(c.data)}{c.data === hoje() ? ' · hoje' : ''}</small>
-                {(() => {
-                  const ids = [...new Set(todas.filter(e => e.culto_id === c.id).map(e => e.membro_id))]
-                  const pessoas = ids.map(id => membros.find(m => m.id === id)).filter((m): m is Membro => !!m)
-                  return pessoas.length > 0 ? (
-                    <span className="culto-linha"><GrupoAvatares pessoas={pessoas} max={4} /><small>{pessoas.length} escalado{pessoas.length === 1 ? '' : 's'}</small></span>
-                  ) : <span className="culto-linha"><small>Ninguém escalado</small></span>
-                })()}
-              </span>
-            </button>
-          ))}
-        </div>
-        {lider && <div className="add">
-          <input type="date" aria-label="Data" value={nova.data} onChange={e => setNova({ ...nova, data: e.target.value })} />
-          <input placeholder="Título (ex.: Ensaio de sábado)" aria-label="Título" value={nova.titulo}
-            onChange={e => setNova({ ...nova, titulo: e.target.value })} />
-          <button className="p" onClick={criarCulto}><Icone nome="mais" />Adicionar culto</button>
-        </div>}
-      </section>
-
-      {culto && (
+      {lider && (
         <section>
-          <h2>Escala de {fmt(culto.data)}</h2>
-          {escala.length > 0 && (
-            <ul className="equipe-escalada" aria-label="Equipe escalada">
-              {escala.map(e => {
-                const m = membros.find(x => x.id === e.membro_id)
-                return m ? (
-                  <li key={e.id}>
-                    <Avatar nome={m.nome} foto={m.foto_url} tam={32} />
-                    <span><b>{m.nome}</b><small>{e.funcao}</small></span>
-                  </li>
-                ) : null
-              })}
-            </ul>
-          )}
-          {!lider && escala.length === 0 && <p className="empty">Ninguém escalado ainda.</p>}
-          {lider && <div className="grid">
-            {FUNCOES.map(({ nome, multi }) =>
-              multi ? (
-                <div key={nome} className="multi">
-                  <span className="lbl">{nome}</span>
-                  <div className="chips">
-                    {ativos.length === 0 && <span className="empty">Cadastre membros para escalar.</span>}
-                    {ativos.map(m => (
-                      <label key={m.id} className={'chip' + (estaEscalado(nome, m.id) ? ' on' : '')}>
-                        <input type="checkbox" checked={estaEscalado(nome, m.id)} onChange={() => alternar(nome, m.id)} />
-                        {m.nome}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <label key={nome} className="fld">
-                  {nome}
-                  <select
-                    value={escala.find(e => e.funcao === nome)?.membro_id ?? ''}
-                    onChange={e => definirUnico(nome, e.target.value)}
-                  >
-                    <option value="">Vaga em aberto</option>
-                    {ativos.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                  </select>
-                </label>
-              ),
-            )}
-          </div>}
-          {lider && <button className="g d" onClick={excluirCulto}><Icone nome="lixeira" />Excluir este culto</button>}
+          <h2>Novo culto ou ensaio</h2>
+          <div className="add" style={{ marginTop: 0 }}>
+            <input type="date" aria-label="Data" value={nova.data} onChange={e => setNova({ ...nova, data: e.target.value })} />
+            <input placeholder="Título (ex.: Ensaio de sábado)" aria-label="Título" value={nova.titulo}
+              onChange={e => setNova({ ...nova, titulo: e.target.value })} />
+            <button className="p" onClick={criarCulto}><Icone nome="mais" />Adicionar culto</button>
+          </div>
         </section>
+      )}
+
+      <div className="sanfona">
+        {cultos.length === 0 && <p className="empty">Nenhum culto ainda.</p>}
+        {futuros.length === 0 && cultos.length > 0 && <p className="empty">Nenhum culto próximo agendado.</p>}
+        {futuros.map(c => <Card key={c.id} c={c} />)}
+      </div>
+
+      {passados.length > 0 && (
+        <>
+          <button className="g" onClick={() => setAnteriores(a => !a)} aria-expanded={anteriores}>
+            {anteriores ? 'Ocultar cultos anteriores' : `Ver cultos anteriores (${passados.length})`}
+          </button>
+          {anteriores && <div className="sanfona" style={{ marginTop: '.8rem' }}>{passados.map(c => <Card key={c.id} c={c} />)}</div>}
+        </>
       )}
     </>
   )

@@ -10,6 +10,7 @@ import Historico from './pages/Historico'
 import Perfil from './pages/Perfil'
 import Inicio from './pages/Inicio'
 import Logo from './components/Logo'
+import Avatar from './components/Avatar'
 import Confirmar from './components/Confirmar'
 import SenhaInput from './components/SenhaInput'
 import Icone from './components/Icone'
@@ -25,7 +26,6 @@ const SUBTITULOS: Record<string, string> = {
   'Equipe': 'Membros e acessos',
   'Configurações': 'Envio de e-mail',
 }
-const BARRA = ['Início', 'Escala', 'Repertório', 'Cifras', 'Perfil']
 const ABAS_LIDER = ['Equipe', 'Configurações']
 
 function traduzirErroLogin(error: { message: string; code?: string; status?: number }) {
@@ -106,6 +106,7 @@ export default function App() {
   const [pronto, setPronto] = useState(false)
   const [aba, setAba] = useState('Início')
   const [lider, setLider] = useState(false)
+  const [eu, setEu] = useState<{ nome: string; foto_url: string | null } | null>(null)
   const [cifra, setCifra] = useState<(CifraInicial & { n: number }) | null>(null)
   const [menu, setMenu] = useState(false) // gaveta lateral (só no celular), sempre inicia fechada
 
@@ -125,9 +126,9 @@ export default function App() {
 
   const uid = sessao?.user.id
   useEffect(() => {
-    if (!uid) { setLider(false); return }
-    supabase.from('membros').select('lider').eq('user_id', uid).maybeSingle()
-      .then(({ data }) => setLider(!!data?.lider))
+    if (!uid) { setLider(false); setEu(null); return }
+    supabase.from('membros').select('nome, lider, foto_url').eq('user_id', uid).maybeSingle()
+      .then(({ data }) => { setLider(!!data?.lider); setEu(data ? { nome: data.nome, foto_url: data.foto_url ?? null } : null) })
   }, [uid])
 
   if (!pronto) return null
@@ -139,58 +140,54 @@ export default function App() {
 
   return (
     <>
-      <header className="topo">
-        <div className="topo-in">
-          <button className="hamb" onClick={() => setMenu(true)} aria-label="Abrir menu" aria-expanded={menu}>
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
-          <h1 className="marca"><Logo tam={34} /><span>Equipe de louvor</span></h1>
-          <nav className="menu-web" aria-label="Principal">
-            {abas.map(a => (
-              <button key={a} className={a === aba ? 'on' : ''} onClick={() => irPara(a)}><Icone nome={a} />{a}</button>
-            ))}
-          </nav>
-          <button className="g sair" onClick={() => supabase.auth.signOut()}><Icone nome="Sair" />Sair</button>
-        </div>
+      <header className="topo-m">
+        <button className="hamb" onClick={() => setMenu(true)} aria-label="Abrir menu" aria-expanded={menu}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h16" />
+          </svg>
+        </button>
+        <h1><Logo tam={32} />Equipe de louvor</h1>
       </header>
 
-      <div className={'gaveta-fundo' + (menu ? ' aberta' : '')} onClick={() => setMenu(false)} aria-hidden="true" />
-      <aside className={'gaveta' + (menu ? ' aberta' : '')} aria-label="Menu" aria-hidden={!menu} inert={!menu}>
-        <div className="gaveta-topo">
-          <strong className="gaveta-marca"><Logo tam={30} />Equipe de louvor</strong>
+      <div className={'lateral-fundo' + (menu ? ' aberta' : '')} onClick={() => setMenu(false)} aria-hidden="true" />
+      <aside className={'lateral' + (menu ? ' aberta' : '')} aria-label="Menu">
+        <div className="lateral-marca">
+          <Logo tam={44} />
+          <div><b>Equipe de louvor</b><small>Igreja Presbiteriana do Jabaquara</small></div>
           <button className="fechar" onClick={() => setMenu(false)} aria-label="Fechar menu">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
           </button>
         </div>
-        {abas.map(a => (
-          <button key={a} className={'item' + (a === aba ? ' on' : '')} onClick={() => irPara(a)}><Icone nome={a} tam={20} />{a}</button>
-        ))}
-        <button className="item sair-m" onClick={() => supabase.auth.signOut()}><Icone nome="Sair" tam={20} />Sair</button>
+        <nav aria-label="Principal">
+          {abas.map(a => (
+            <button key={a} className={'item' + (a === aba ? ' on' : '')} onClick={() => irPara(a)}><Icone nome={a} tam={20} />{a}</button>
+          ))}
+        </nav>
+        <div className="lateral-pe">
+          {eu && <Avatar nome={eu.nome} foto={eu.foto_url} tam={36} />}
+          <div className="quem"><b>{eu?.nome ?? sessao.user.email}</b><small>{lider ? 'Líder' : 'Equipe'}</small></div>
+          <button className="sair-btn" onClick={() => supabase.auth.signOut()} aria-label="Sair" title="Sair"><Icone nome="Sair" tam={18} /></button>
+        </div>
       </aside>
-      <nav className="barra-baixo" aria-label="Atalhos">
-        {BARRA.map(a => (
-          <button key={a} className={a === aba ? 'on' : ''} onClick={() => irPara(a)}><Icone nome={a} tam={22} /><span>{a}</span></button>
-        ))}
-      </nav>
       <Avisos />
       <Confirmar />
+      <div className="principal">
       <main>
         {aba !== 'Início' && <><h2 className="pagina-titulo">{aba}</h2><p className="pagina-sub">{SUBTITULOS[aba]}</p></>}
         {aba === 'Início' && <Inicio userId={sessao.user.id} onIr={irPara} />}
-        {aba === 'Escala' && <Escala lider={lider} />}
+        {aba === 'Escala' && <Escala lider={lider} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />}
         {aba === 'Perfil' && <Perfil userId={sessao.user.id} email={sessao.user.email} />}
         {aba === 'Equipe' && lider && <Equipe />}
         {aba === 'Configurações' && lider && <ConfigEmail />}
         {aba === 'Repertório' && (
-          <Repertorio lider={lider} onAbrirCifra={(id, tom) => { setCifra({ id, tom, n: Date.now() }); setAba('Cifras') }} />
+          <Repertorio lider={lider} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />
         )}
         {aba === 'Cifras' && <Cifras key={cifra?.n ?? 0} lider={lider} inicial={cifra} />}
         {aba === 'Histórico' && <Historico />}
       </main>
+      </div>
     </>
   )
 }

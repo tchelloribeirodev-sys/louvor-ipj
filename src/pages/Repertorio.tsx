@@ -8,7 +8,7 @@ import type { Culto, Musica, RepertorioItem } from '../types'
 
 interface Uso { musica_id: string; data: string }
 
-export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; onAbrirCifra: (id: string, tom: string) => void }) {
+export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
   const [cultos, setCultos] = useState<Culto[]>([])
   const [musicas, setMusicas] = useState<Musica[]>([])
   const [usos, setUsos] = useState<Uso[]>([])
@@ -162,7 +162,7 @@ export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; on
                     {opcoesTom(m.tom).map(t => <option key={t}>{t}</option>)}
                   </select>
                   <div className="ctl">
-                    <button className="g" onClick={() => onAbrirCifra(m.id, it.tom)}><Icone nome="nota" />Cifra</button>
+                    <button className="g" onClick={() => onAbrirCifra(m.id, it.tom, itens.map(x => ({ id: x.musica_id, tom: x.tom })), culto ? `${culto.titulo} · ${fmtData(culto.data)}` : undefined)}><Icone nome="nota" />Cifra</button>
                     {m.pdf_url && <a className="g" href={m.pdf_url} target="_blank" rel="noopener noreferrer"><Icone nome="pdf" />PDF</a>}
                     {lider && <>
                       <button className="g" onClick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir"><Icone nome="cima" /></button>

@@ -6,9 +6,10 @@ import { supabase } from '../lib/supabase'
 import { TONS, duasLinhasParaInline, ehLinhaDeAcordes, opcoesTom, transporCifra } from '../lib/transpor'
 import { CATEGORIAS, type Musica } from '../types'
 
-export interface CifraInicial { id: string; tom: string | null }
+export interface SequenciaItem { id: string; tom: string }
+export interface CifraInicial { id: string; tom: string | null; sequencia?: SequenciaItem[]; rotulo?: string }
 
-interface Edicao { id: string | null; categoria: string; titulo: string; artista: string; tom: string; pdf_url: string; cifra: string }
+interface Edicao { id: string | null; categoria: string; titulo: string; artista: string; tom: string; pdf_url: string; link_url: string; cifra: string }
 
 const TONS_EDICAO = [...TONS, ...TONS.map(t => t + 'm')]
 const ehSecao = (l: string) => /^\s*\[.*\]\s*$/.test(l)
@@ -18,6 +19,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
   const [carregando, setCarregando] = useState(true)
   const [selId, setSelId] = useState<string | null>(inicial?.id ?? null)
   const [tom, setTom] = useState<string | null>(inicial?.tom ?? null)
+  const seq = inicial?.sequencia && inicial.sequencia.length > 1 ? inicial.sequencia : null // músicas do culto, em ordem
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState<string>('Todas')
   const [fonte, setFonte] = useState(0.95)
@@ -37,6 +39,19 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
     document.body.style.overflow = 'hidden'
     return () => { document.removeEventListener('keydown', f); document.body.style.overflow = '' }
   }, [cheia])
+
+  // mantém a tela acesa enquanto uma cifra está aberta (celular/tablet no culto)
+  useEffect(() => {
+    if (!selId) return
+    let trava: { release: () => Promise<void> } | null = null
+    const pedir = async () => {
+      try { trava = await (navigator as any).wakeLock?.request('screen') } catch { /* sem suporte ou negado */ }
+    }
+    const voltou = () => { if (document.visibilityState === 'visible') pedir() }
+    pedir()
+    document.addEventListener('visibilitychange', voltou)
+    return () => { document.removeEventListener('visibilitychange', voltou); trava?.release().catch(() => {}) }
+  }, [selId])
 
   useEffect(() => {
     if (!vel) return
@@ -84,17 +99,25 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
   const tomAtual = tom ?? sel?.tom ?? 'C'
   const temSelecao = !!sel || !!ed
 
+  const idx = seq && selId ? seq.findIndex(x => x.id === selId) : -1
+  const tituloDe = (id: string) => musicas.find(m => m.id === id)?.titulo ?? '…'
+  const irSeq = (i: number) => {
+    if (!seq || i < 0 || i >= seq.length) return
+    setSelId(seq[i].id); setTom(seq[i].tom); setEd(null); setErro('')
+    window.scrollTo(0, 0)
+    painel.current?.scrollTo(0, 0)
+  }
   const abrir = (id: string) => { setSelId(id); setTom(null); setEd(null); setErro('') }
   const voltar = () => { setSelId(null); setTom(null); setEd(null) }
 
   const novo = () => {
     setSelId(null)
     setErro('')
-    setEd({ id: null, categoria: filtro !== 'Todas' ? filtro : CATEGORIAS[0], titulo: '', artista: '', tom: 'C', pdf_url: '', cifra: '' })
+    setEd({ id: null, categoria: filtro !== 'Todas' ? filtro : CATEGORIAS[0], titulo: '', artista: '', tom: 'C', pdf_url: '', link_url: '', cifra: '' })
   }
   const editar = () => {
     if (!sel) return
-    setEd({ id: sel.id, categoria: sel.categoria || CATEGORIAS[0], titulo: sel.titulo, artista: sel.artista, tom: sel.tom, pdf_url: sel.pdf_url ?? '', cifra: duasLinhasParaInline(sel.cifra) })
+    setEd({ id: sel.id, categoria: sel.categoria || CATEGORIAS[0], titulo: sel.titulo, artista: sel.artista, tom: sel.tom, pdf_url: sel.pdf_url ?? '', link_url: sel.link_url ?? '', cifra: duasLinhasParaInline(sel.cifra) })
   }
 
   async function salvar() {
@@ -102,9 +125,12 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
     if (!ed.titulo.trim()) return setErro('Informe o título da música.')
     const url = ed.pdf_url.trim()
     if (url && !/^https?:\/\//i.test(url)) return setErro('O link do PDF deve começar com http:// ou https://')
+    const link = ed.link_url.trim()
+    if (link && !/^https?:\/\//i.test(link)) return setErro('O link de referência deve começar com http:// ou https://')
     setSalvando(true)
     setErro('')
-    const campos = { categoria: ed.categoria, titulo: ed.titulo.trim(), artista: ed.artista.trim(), tom: ed.tom, cifra: ed.cifra, pdf_url: url || null }
+    const campos: Record<string, unknown> = { categoria: ed.categoria, titulo: ed.titulo.trim(), artista: ed.artista.trim(), tom: ed.tom, cifra: ed.cifra, pdf_url: url || null }
+    if (link || sel?.link_url) campos.link_url = link || null // só envia se a coluna link_url existir/for usada
     const r = ed.id
       ? await supabase.from('musicas').update(campos).eq('id', ed.id).select().single()
       : await supabase.from('musicas').insert(campos).select().single()
@@ -184,6 +210,10 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
                 <input type="url" inputMode="url" placeholder="https://drive.google.com/..." value={ed.pdf_url}
                   onChange={e => setEd({ ...ed, pdf_url: e.target.value })} />
               </label>
+              <label className="fld">Link de referência — áudio/vídeo (opcional)
+                <input type="url" inputMode="url" placeholder="https://youtu.be/..." value={ed.link_url}
+                  onChange={e => setEd({ ...ed, link_url: e.target.value })} />
+              </label>
               <label className="fld">Cifra
                 <textarea className="cifra-ed" spellCheck={false} value={ed.cifra}
                   placeholder={'[Primeira Parte]\n[G]Adorad[D]or, é tudo que eu s[Em7]ou'}
@@ -214,6 +244,15 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
                 <small>{sel.categoria} · {sel.artista || 'Sem artista'} · tom original {sel.tom}</small>
               </div>
             </div>
+            {seq && idx >= 0 && (
+              <div className="seq-chips" role="group" aria-label="Músicas do culto">
+                {seq.map((x, i) => (
+                  <button key={x.id + i} className={i === idx ? 'on' : ''} onClick={() => irSeq(i)} aria-current={i === idx}>
+                    <b>{i + 1}</b>{tituloDe(x.id)}
+                  </button>
+                ))}
+              </div>
+            )}
             <div className="toolbar">
               <label className="inline">Tom
                 <select value={tomAtual} onChange={e => setTom(e.target.value)} aria-label="Tom">
@@ -227,6 +266,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
               <button className={'g' + (vel ? ' ativo' : '')} onClick={() => setVel(v => (v + 1) % 4)} title="Rolagem automática"><Icone nome="play" tam={15} />{vel ? `Rolar: ${['', 'lento', 'médio', 'rápido'][vel]}` : 'Rolar'}</button>
               <button className={'g' + (palco ? ' ativo' : '')} onClick={alternarPalco} aria-pressed={palco} title="Fundo escuro para o palco"><Icone nome="lua" />Palco</button>
               <button className="g" onClick={() => setCheia(c => !c)} aria-pressed={cheia}><Icone nome={cheia ? 'reduzir' : 'expandir'} />{cheia ? 'Sair da tela cheia' : 'Tela cheia'}</button>
+              {sel.link_url && <a className="g" href={sel.link_url} target="_blank" rel="noopener noreferrer"><Icone nome="play" />Link</a>}
               {sel.pdf_url && <a className="g" href={sel.pdf_url} target="_blank" rel="noopener noreferrer"><Icone nome="pdf" />PDF</a>}
               {lider && <button className="g" onClick={editar}><Icone nome="editar" />Alterar</button>}
               {lider && <button className="g d" onClick={excluir}><Icone nome="lixeira" />Excluir</button>}
@@ -239,6 +279,19 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
               </pre>
             ) : (
               <p className="empty">Esta música ainda não tem cifra.{lider ? ' Toque em Alterar para colar a cifra.' : ''}</p>
+            )}
+            {seq && idx >= 0 && (
+              <div className="seq-barra">
+                <button className="g" disabled={idx === 0} onClick={() => irSeq(idx - 1)}>
+                  <Icone nome="voltar" />
+                  <span><small>Anterior</small><b>{idx > 0 ? tituloDe(seq[idx - 1].id) : '—'}</b></span>
+                </button>
+                <span className="seq-meio"><small>{inicial?.rotulo ?? 'Repertório'}</small><b>{idx + 1} de {seq.length}</b></span>
+                <button className="p" disabled={idx === seq.length - 1} onClick={() => irSeq(idx + 1)}>
+                  <span><small>Próxima</small><b>{idx < seq.length - 1 ? `${tituloDe(seq[idx + 1].id)} · ${seq[idx + 1].tom}` : 'Fim do repertório'}</b></span>
+                  <Icone nome="direita" />
+                </button>
+              </div>
             )}
           </>
         ) : (

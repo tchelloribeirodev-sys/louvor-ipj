@@ -15,5 +15,5 @@ export interface EscalaItem { id: string; culto_id: string; funcao: Funcao; memb
 export const CATEGORIAS = ['Cânticos', 'Hinário'] as const
 export type Categoria = (typeof CATEGORIAS)[number]
 
-export interface Musica { id: string; titulo: string; artista: string; tom: string; cifra: string; pdf_url: string | null; categoria: string }
+export interface Musica { id: string; titulo: string; artista: string; tom: string; cifra: string; pdf_url: string | null; link_url?: string | null; categoria: string }
 export interface RepertorioItem { id: string; culto_id: string; musica_id: string; ordem: number; tom: string }
