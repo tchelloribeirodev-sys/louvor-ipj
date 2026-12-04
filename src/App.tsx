@@ -3,7 +3,8 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase } from './lib/supabase'
 import Escala from './pages/Escala'
 import Equipe from './pages/Equipe'
-import ConfigEmail from './pages/ConfigEmail'
+//import ConfigEmail from './pages/ConfigEmail'
+import Configuracoes from './pages/Configuracoes'
 import Repertorio from './pages/Repertorio'
 import Cifras, { type CifraInicial } from './pages/Cifras'
 import Historico from './pages/Historico'
@@ -15,8 +16,10 @@ import Confirmar from './components/Confirmar'
 import SenhaInput from './components/SenhaInput'
 import Icone from './components/Icone'
 import Avisos from './components/Avisos'
+import GerarEscala from './pages/GerarEscala'
+import Indisponibilidades from './pages/Indisponibilidade'
 
-const ABAS = ['Início', 'Escala', 'Repertório', 'Cifras', 'Histórico', 'Perfil']
+const ABAS = ['Início', 'Escala', 'Repertório', 'Cifras', 'Histórico', 'Perfil', 'Indisponibilidade']
 const SUBTITULOS: Record<string, string> = {
   'Escala': 'Quem toca em cada culto e ensaio',
   'Repertório': 'As músicas e os tons de cada culto',
@@ -24,9 +27,12 @@ const SUBTITULOS: Record<string, string> = {
   'Histórico': 'Participação de músicas e pessoas',
   'Perfil': 'Seus dados e a sua foto',
   'Equipe': 'Membros e acessos',
-  'Configurações': 'Envio de e-mail',
+  'Configurações': 'Envio de e-mail e inteligência artificial',
+  'Gerar Escala': 'Montagem equilibrada de escala com regras e IA',
+  'Indisponibilidade': 'Suas datas sem disponibilidade para escalas'
+  //'Configurações': 'Envio de e-mail',
 }
-const ABAS_LIDER = ['Equipe', 'Configurações']
+const ABAS_LIDER = ['Gerar Escala', 'Equipe', 'Configurações']
 
 function traduzirErroLogin(error: { message: string; code?: string; status?: number }) {
   const m = error.message.toLowerCase()
@@ -106,6 +112,7 @@ export default function App() {
   const [pronto, setPronto] = useState(false)
   const [aba, setAba] = useState('Início')
   const [lider, setLider] = useState(false)
+  const [som, setSom] = useState(false)
   const [eu, setEu] = useState<{ id: string; nome: string; foto_url: string | null } | null>(null)
   const [cifra, setCifra] = useState<(CifraInicial & { n: number }) | null>(null)
   const [menu, setMenu] = useState(false) // gaveta lateral (só no celular), sempre inicia fechada
@@ -126,9 +133,9 @@ export default function App() {
 
   const uid = sessao?.user.id
   useEffect(() => {
-    if (!uid) { setLider(false); setEu(null); return }
-    supabase.from('membros').select('id, nome, lider, foto_url').eq('user_id', uid).maybeSingle()
-      .then(({ data }) => { setLider(!!data?.lider); setEu(data ? { id: data.id, nome: data.nome, foto_url: data.foto_url ?? null } : null) })
+    if (!uid) { setLider(false); setSom(false); setEu(null); return }
+    supabase.from('membros').select('id, nome, lider, som, foto_url').eq('user_id', uid).maybeSingle()
+      .then(({ data }) => { setLider(!!data?.lider); setSom(!!data?.som); setEu(data ? { id: data.id, nome: data.nome, foto_url: data.foto_url ?? null } : null) })
   }, [uid])
 
   if (!pronto) return null
@@ -167,7 +174,7 @@ export default function App() {
         </nav>
         <div className="lateral-pe">
           {eu && <Avatar nome={eu.nome} foto={eu.foto_url} tam={36} />}
-          <div className="quem"><b>{eu?.nome ?? sessao.user.email}</b><small>{lider ? 'Líder' : 'Equipe'}</small></div>
+          <div className="quem"><b>{eu?.nome ?? sessao.user.email}</b><small>{lider ? 'Líder' : som ? 'Som' : 'Equipe'}</small></div>
           <button className="sair-btn" onClick={() => supabase.auth.signOut()} aria-label="Sair" title="Sair"><Icone nome="Sair" tam={18} /></button>
         </div>
       </aside>
@@ -176,16 +183,19 @@ export default function App() {
       <div className="principal">
       <main>
         {aba !== 'Início' && <><h2 className="pagina-titulo">{aba}</h2><p className="pagina-sub">{SUBTITULOS[aba]}</p></>}
-        {aba === 'Início' && <Inicio userId={sessao.user.id} lider={lider} onIr={irPara} />}
-        {aba === 'Escala' && <Escala lider={lider} membroId={eu?.id ?? null} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />}
+        {aba === 'Início' && <Inicio userId={sessao.user.id} lider={lider || som} onIr={irPara} />}
+        {aba === 'Escala' && <Escala lider={lider} verTudo={lider || som} membroId={eu?.id ?? null} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />}
         {aba === 'Perfil' && <Perfil userId={sessao.user.id} email={sessao.user.email} />}
         {aba === 'Equipe' && lider && <Equipe />}
-        {aba === 'Configurações' && lider && <ConfigEmail />}
+        {/*{aba === 'Configurações' && lider && <ConfigEmail />}*/}
+        {aba === 'Configurações' && lider && <Configuracoes/>}
         {aba === 'Repertório' && (
-          <Repertorio lider={lider} membroId={eu?.id ?? null} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />
+          <Repertorio lider={lider} verTudo={lider || som} membroId={eu?.id ?? null} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />
         )}
         {aba === 'Cifras' && <Cifras key={cifra?.n ?? 0} lider={lider} inicial={cifra} />}
         {aba === 'Histórico' && <Historico />}
+        {aba === 'Indisponibilidade' && <Indisponibilidades lider={lider} membroId={eu?.id ?? null} />}
+        {aba === 'Gerar Escala' && lider && <GerarEscala onIrParaEscala={() => irPara('Escala')} />}
       </main>
       </div>
     </>

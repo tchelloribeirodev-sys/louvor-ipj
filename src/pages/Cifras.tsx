@@ -3,6 +3,8 @@ import { confirmar } from '../components/Confirmar'
 import Esqueleto from '../components/Esqueleto'
 import Icone from '../components/Icone'
 import { supabase } from '../lib/supabase'
+import { api } from '../lib/api'
+import { avisar } from '../components/Avisos'
 import { TONS, duasLinhasParaInline, ehLinhaDeAcordes, opcoesTom, transporCifra } from '../lib/transpor'
 import { CATEGORIAS, type Musica } from '../types'
 
@@ -120,6 +122,23 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
     setEd({ id: sel.id, categoria: sel.categoria || CATEGORIAS[0], titulo: sel.titulo, artista: sel.artista, tom: sel.tom, pdf_url: sel.pdf_url ?? '', link_url: sel.link_url ?? '', cifra: duasLinhasParaInline(sel.cifra) })
   }
 
+  const [analisando, setAnalisando] = useState(false)
+  async function analisarPdf() {
+    if (!ed) return
+    if (ed.cifra.trim() && !(await confirmar('A cifra atual será substituída pelo resultado da análise (ainda dá para cancelar sem salvar).', 'Substituir a cifra?'))) return
+    setAnalisando(true)
+    try {
+      const r = await api<{ cifra: string; tom: string | null; alternativa: string | null; confiavel: boolean; acordes: number }>('analisar-pdf', 'POST', { url: ed.pdf_url.trim() })
+      setEd(e => e && ({ ...e, cifra: r.cifra, tom: r.tom && TONS_EDICAO.includes(r.tom) ? r.tom : e.tom }))
+      avisar(r.tom
+        ? `Cifra gerada. Tom estimado: ${r.tom}${r.confiavel ? '' : ` (baixa confiança; 2ª opção: ${r.alternativa}) — confira`}.`
+        : 'Cifra gerada, mas não consegui estimar o tom. Escolha manualmente.', r.confiavel)
+    } catch (err) {
+      avisar((err as Error).message, false)
+    }
+    setAnalisando(false)
+  }
+
   async function salvar() {
     if (!ed) return
     if (!ed.titulo.trim()) return setErro('Informe o título da música.')
@@ -210,6 +229,12 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
                 <input type="url" inputMode="url" placeholder="https://drive.google.com/..." value={ed.pdf_url}
                   onChange={e => setEd({ ...ed, pdf_url: e.target.value })} />
               </label>
+              <div className="analisar-pdf">
+                <button className="g" type="button" onClick={analisarPdf} disabled={analisando || !ed.pdf_url.trim()}>
+                  <Icone nome="pdf" />{analisando ? 'Analisando o PDF...' : 'Analisar PDF e gerar cifra'}
+                </button>
+                <small>Lê o PDF do link, monta a cifra com os acordes sobre as sílabas e sugere o tom. Revise antes de salvar.</small>
+              </div>
               <label className="fld">Link de referência — áudio/vídeo (opcional)
                 <input type="url" inputMode="url" placeholder="https://youtu.be/..." value={ed.link_url}
                   onChange={e => setEd({ ...ed, link_url: e.target.value })} />

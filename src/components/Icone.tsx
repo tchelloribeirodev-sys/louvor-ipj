@@ -28,6 +28,8 @@ const C: Record<string, string> = {
   'voltar': 'M19 12H5M12 19l-7-7 7-7',
   'desfazer': 'M3 7v6h6M3 13a9 9 0 1 0 3-7.7L3 8',
   'Sair': 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  'Gerar Escala': 'M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83',
+  'Indisponibilidade': 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM10 13l4 4M14 13l-4 4',
 }
 export default function Icone({ nome, tam = 18 }: { nome: string; tam?: number }) {
   return (

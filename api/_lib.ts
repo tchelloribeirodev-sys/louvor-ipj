@@ -79,3 +79,11 @@ export async function enviarEmail(para: string, assunto: string, texto: string, 
   await t.sendMail({ from: `"${c.remetente_nome}" <${c.remetente_email}>`, to: para, subject: assunto, text: texto, html })
   return c
 }
+
+// Modelos do Gemini aceitos; qualquer outro valor (ex.: o antigo gemini-2.5-flash, já descontinuado) vira o padrão
+export const MODELOS_GEMINI = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro']
+export const MODELO_GEMINI_PADRAO = 'gemini-3.5-flash-lite'
+export const modeloGemini = (m: unknown) => {
+  const s = String(m ?? '').trim().replace(/^models\//, '')
+  return MODELOS_GEMINI.includes(s) ? s : MODELO_GEMINI_PADRAO
+}

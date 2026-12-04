@@ -4,6 +4,7 @@ import Icone from '../components/Icone'
 import { confirmar } from '../components/Confirmar'
 import { avisar } from '../components/Avisos'
 import Avatar, { GrupoAvatares } from '../components/Avatar'
+import EscolherMusica from '../components/EscolherMusica'
 import SeletorMes, { filtrarMes, useFiltroMes } from '../components/SeletorMes'
 import { FUNCOES, type Culto, type EscalaItem, type Funcao, type Membro, type Musica, type RepertorioItem } from '../types'
 
@@ -20,7 +21,7 @@ const partes = (d: string) => {
   }
 }
 
-export default function Escala({ lider, membroId, onAbrirCifra }: { lider: boolean; membroId: string | null; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
+export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lider: boolean; verTudo: boolean; membroId: string | null; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
   const [cultos, setCultos] = useState<Culto[]>([])
   const [membros, setMembros] = useState<Membro[]>([])
   const [cultoId, setCultoId] = useState<string | null>(null)
@@ -32,6 +33,7 @@ export default function Escala({ lider, membroId, onAbrirCifra }: { lider: boole
   const mesIniciado = useRef(false)
   const [editando, setEditando] = useState(false)
   const [rascunho, setRascunho] = useState<{ funcao: Funcao; membro_id: string }[]>([])
+  const [repRasc, setRepRasc] = useState<{ musica_id: string; tom: string }[]>([])
   const [erro, setErro] = useState('')
   const [nova, setNova] = useState({ data: hoje(), titulo: '' })
 
@@ -67,7 +69,7 @@ export default function Escala({ lider, membroId, onAbrirCifra }: { lider: boole
 
   // visibilidade: líder vê tudo; os demais só os cultos em que estão escalados
   const meus = new Set(todas.filter(e => e.membro_id === membroId).map(e => e.culto_id))
-  const acessiveis = cultos.filter(c => lider || (membroId !== null && meus.has(c.id)))
+  const acessiveis = cultos.filter(c => verTudo || (membroId !== null && meus.has(c.id)))
 
   // abre o calendário no mês do próximo culto
   useEffect(() => {
@@ -77,21 +79,34 @@ export default function Escala({ lider, membroId, onAbrirCifra }: { lider: boole
     filtro.setMes(alvo.data.slice(0, 7))
   })
 
+  const carregarRep = useCallback(async () => {
+    const r = await supabase.from('repertorio').select('*').order('ordem')
+    setRep((r.data ?? []) as RepertorioItem[])
+  }, [])
+
   useEffect(() => {
     (async () => {
-      const r = await supabase.from('repertorio').select('*').order('ordem')
-      setRep((r.data ?? []) as RepertorioItem[])
+      await carregarRep()
       const cols = 'id, titulo, artista, tom, categoria, pdf_url'
       let m = await supabase.from('musicas').select(cols + ', link_url')
       if (m.error) m = await supabase.from('musicas').select(cols) as typeof m // coluna link_url ainda não criada
       setMusicas((m.data ?? []) as unknown as Musica[])
     })()
-  }, [])
+  }, [carregarRep])
 
-  const ativos = membros.filter(m => m.ativo)
+  const ativos = membros.filter(m => m.ativo && !m.som) // quem é do som não entra na escala
 
   // edição em rascunho: nada vai ao banco até clicar em Salvar
-  const abrirEdicao = () => { setRascunho(escala.map(e => ({ funcao: e.funcao, membro_id: e.membro_id }))); setEditando(true) }
+  const repAtual = () => rep.filter(i => i.culto_id === cultoId).sort((a, b) => a.ordem - b.ordem)
+  const abrirEdicao = () => {
+    setRascunho(escala.map(e => ({ funcao: e.funcao, membro_id: e.membro_id })))
+    setRepRasc(repAtual().map(i => ({ musica_id: i.musica_id, tom: i.tom })))
+    setEditando(true)
+  }
+  const moverRep = (i: number, dir: -1 | 1) => setRepRasc(l => {
+    const j = i + dir; if (j < 0 || j >= l.length) return l
+    const n = [...l]; [n[i], n[j]] = [n[j], n[i]]; return n
+  })
   const estaEscalado = (f: Funcao, m: string) => rascunho.some(e => e.funcao === f && e.membro_id === m)
   const alternar = (funcao: Funcao, membro_id: string) =>
     setRascunho(l => (l.some(e => e.funcao === funcao && e.membro_id === membro_id)
@@ -111,8 +126,22 @@ export default function Escala({ lider, membroId, onAbrirCifra }: { lider: boole
       const { error } = await supabase.from('escala').insert(por.map(p => ({ culto_id: cultoId, ...p })))
       if (error) return setErro(error.message)
     }
+    // repertório: remove o que saiu, grava ordem/tom do que ficou e inclui o novo
+    const atuais = repAtual()
+    const sairam = atuais.filter(a => !repRasc.some(x => x.musica_id === a.musica_id))
+    if (sairam.length) {
+      const { error } = await supabase.from('repertorio').delete().in('id', sairam.map(a => a.id))
+      if (error) return setErro(error.message)
+    }
+    for (let k = 0; k < repRasc.length; k++) {
+      const x = repRasc[k], ex = atuais.find(a => a.musica_id === x.musica_id)
+      const { error } = ex
+        ? (ex.ordem === k + 1 && ex.tom === x.tom ? { error: null } : await supabase.from('repertorio').update({ ordem: k + 1, tom: x.tom }).eq('id', ex.id))
+        : await supabase.from('repertorio').insert({ culto_id: cultoId, musica_id: x.musica_id, ordem: k + 1, tom: x.tom })
+      if (error) return setErro(error.message)
+    }
     setErro('')
-    await carregarEscala()
+    await Promise.all([carregarEscala(), carregarRep()])
     setEditando(false)
     avisar('Escala salva.')
   }
@@ -253,6 +282,30 @@ export default function Escala({ lider, membroId, onAbrirCifra }: { lider: boole
                             </select>
                           </label>
                         ),
+                      )}
+                    </div>
+                    <div className="editor-rep">
+                      <h3 className="col-titulo">Repertório <span>({repRasc.length})</span></h3>
+                      <EscolherMusica musicas={musicas.filter(m => !repRasc.some(x => x.musica_id === m.id))}
+                        onAdicionar={m => setRepRasc(l => [...l, { musica_id: m.id, tom: m.tom }])} />
+                      {repRasc.length === 0 ? <p className="vazio-txt">Nenhuma música escolhida.</p> : (
+                        <ol className="musicas-lista">
+                          {repRasc.map((x, i) => {
+                            const m = musicas.find(y => y.id === x.musica_id)
+                            return m && (
+                              <li key={x.musica_id}>
+                                <span className="n">{i + 1}.</span>
+                                <span className="t"><b>{m.titulo}</b><small>{m.categoria}</small></span>
+                                <span className="tom-pill">{x.tom}</span>
+                                <span className="links">
+                                  <button className="g" onClick={() => moverRep(i, -1)} disabled={i === 0} aria-label="Subir"><Icone nome="cima" /></button>
+                                  <button className="g" onClick={() => moverRep(i, 1)} disabled={i === repRasc.length - 1} aria-label="Descer"><Icone nome="baixo" /></button>
+                                  <button className="g d" onClick={() => setRepRasc(l => l.filter(y => y.musica_id !== x.musica_id))} aria-label="Remover"><Icone nome="lixeira" /></button>
+                                </span>
+                              </li>
+                            )
+                          })}
+                        </ol>
                       )}
                     </div>
                     <div className="add" style={{ marginTop: '.9rem' }}>

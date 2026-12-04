@@ -3,19 +3,19 @@ import Esqueleto from '../components/Esqueleto'
 import Icone from '../components/Icone'
 import SeletorMes, { filtrarMes, useFiltroMes } from '../components/SeletorMes'
 import { supabase } from '../lib/supabase'
+import EscolherMusica from '../components/EscolherMusica'
 import { opcoesTom } from '../lib/transpor'
 import { diasEntre, fmtData, hoje } from '../lib/datas'
 import type { Culto, Musica, RepertorioItem } from '../types'
 
 interface Uso { musica_id: string; data: string }
 
-export default function Repertorio({ lider, membroId, onAbrirCifra }: { lider: boolean; membroId: string | null; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
+export default function Repertorio({ lider, verTudo, membroId, onAbrirCifra }: { lider: boolean; verTudo: boolean; membroId: string | null; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
   const [cultos, setCultos] = useState<Culto[]>([])
   const [musicas, setMusicas] = useState<Musica[]>([])
   const [usos, setUsos] = useState<Uso[]>([])
   const [cultoId, setCultoId] = useState<string | null>(null)
   const [itens, setItens] = useState<RepertorioItem[]>([])
-  const [novaId, setNovaId] = useState('')
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(true)
   const [meus, setMeus] = useState<Set<string> | null>(null) // cultos em que a pessoa está escalada
@@ -23,13 +23,13 @@ export default function Repertorio({ lider, membroId, onAbrirCifra }: { lider: b
   const mesIniciado = useRef(false)
 
   useEffect(() => {
-    if (lider || !membroId) return
+    if (verTudo || !membroId) return
     supabase.from('escala').select('culto_id').eq('membro_id', membroId)
       .then(({ data }) => setMeus(new Set((data ?? []).map(e => e.culto_id as string))))
-  }, [lider, membroId])
+  }, [verTudo, membroId])
 
   // líder vê tudo; os demais só os cultos em que estão escalados
-  const acessiveis = cultos.filter(c => lider || (meus !== null && meus.has(c.id)))
+  const acessiveis = cultos.filter(c => verTudo || (meus !== null && meus.has(c.id)))
   const lista = filtrarMes(acessiveis, filtro.mes)
 
   // seleção inicial: próximo culto acessível, com o calendário no mês dele
@@ -95,13 +95,11 @@ export default function Repertorio({ lider, membroId, onAbrirCifra }: { lider: b
     await Promise.all([carregarItens(cultoId), carregarUsos()])
   }
 
-  async function adicionar() {
-    const m = musica(novaId || disponiveis[0]?.id || '')
-    if (!m || !cultoId) return
+  async function adicionar(m: Musica) {
+    if (!cultoId) return
     const ordem = itens.reduce((mx, i) => Math.max(mx, i.ordem), 0) + 1
     const { error } = await supabase.from('repertorio').insert({ culto_id: cultoId, musica_id: m.id, ordem, tom: m.tom })
     setErro(error?.message ?? '')
-    setNovaId('')
     await atualizar()
   }
 
@@ -165,8 +163,13 @@ export default function Repertorio({ lider, membroId, onAbrirCifra }: { lider: b
             <small>{itens.length} {itens.length === 1 ? 'música' : 'músicas'}</small>
           </div>
 
+          {lider && (
+            <EscolherMusica musicas={disponiveis} onAdicionar={adicionar}
+              rotulo={m => { const u = ultimaVez(m.id); return `${m.titulo}${u ? ` (última vez ${fmtData(u)})` : ''}` }} />
+          )}
+
           {itens.length === 0 && (
-            <p className="empty">Repertório vazio.{lider ? ' Escolha uma música abaixo.' : ''}</p>
+            <p className="empty">Repertório vazio.{lider ? ' Escolha uma música acima.' : ''}</p>
           )}
 
           <ol className="set">
@@ -201,19 +204,6 @@ export default function Repertorio({ lider, membroId, onAbrirCifra }: { lider: b
             })}
           </ol>
 
-          {lider && (disponiveis.length > 0 ? (
-            <div className="add">
-              <select value={novaId || disponiveis[0].id} onChange={e => setNovaId(e.target.value)} aria-label="Música">
-                {disponiveis.map(m => {
-                  const u = ultimaVez(m.id)
-                  return <option key={m.id} value={m.id}>{m.titulo}{u ? ` (última vez ${fmtData(u)})` : ''}</option>
-                })}
-              </select>
-              <button className="p" onClick={adicionar}><Icone nome="mais" />Adicionar ao repertório</button>
-            </div>
-          ) : (
-            <p className="empty">{musicas.length === 0 ? 'Cadastre músicas na aba Cifras.' : 'Todas as músicas já estão neste repertório.'}</p>
-          ))}
         </section>
       )}
     </>

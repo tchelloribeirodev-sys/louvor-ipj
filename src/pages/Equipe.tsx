@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
-import type { Membro } from '../types'
+import { FUNCOES, NIVEIS, type Funcao, type Habilidade, type Membro } from '../types'
 import Icone from '../components/Icone'
 import { avisar } from '../components/Avisos'
 import { confirmar } from '../components/Confirmar'
 import Avatar from '../components/Avatar'
 import FotoMembro from '../components/FotoMembro'
 
-type Dados = { nome: string; email: string; lider: boolean }
-const vazio: Dados = { nome: '', email: '', lider: false }
+type GeneroForm = '' | 'M' | 'F'
+type Dados = { nome: string; email: string; lider: boolean; som: boolean, genero: string }
+const vazio: Dados = { nome: '', email: '', lider: false, som: false, genero: '' as '' | 'M' | 'F' }
 const emailValido = (e: string) => /^\S+@\S+\.\S+$/.test(e)
 
 function erroBanco(msg: string) {
@@ -33,10 +34,14 @@ export default function Equipe() {
   const [editando, setEditando] = useState<string | null>(null)
   const [ed, setEd] = useState<Dados>(vazio)
   const [ocupado, setOcupado] = useState('')
+  const [habs, setHabs] = useState<Habilidade[]>([])
+  const [hedit, setHedit] = useState<Partial<Record<Funcao, 1 | 2 | 3>>>({})
 
   const carregar = useCallback(async () => {
     const { data } = await supabase.from('membros').select('*').order('nome')
     setMembros((data ?? []) as Membro[])
+    const h = await supabase.from('membro_funcoes').select('*')
+    setHabs((h.data ?? []) as Habilidade[])
   }, [])
   useEffect(() => { carregar() }, [carregar])
 
@@ -52,7 +57,7 @@ export default function Equipe() {
     setOcupado('novo')
     try {
       const { data, error } = await supabase.from('membros')
-        .insert({ nome: novo.nome.trim(), email: email || null, lider: novo.lider })
+        .insert({ nome: novo.nome.trim(), email: email || null, lider: novo.lider, som: novo.som, genero: novo.genero || null })
         .select('id').single()
       if (error) throw new Error(erroBanco(error.message))
       if (convidarJa && email) {
@@ -73,7 +78,8 @@ export default function Equipe() {
 
   function editar(m: Membro) {
     setEditando(m.id)
-    setEd({ nome: m.nome, email: m.email ?? '', lider: m.lider })
+    setEd({ nome: m.nome, email: m.email ?? '', lider: m.lider, som: !!m.som, genero: (m.genero ?? '') as '' | 'M' | 'F' })
+    setHedit(Object.fromEntries(habs.filter(h => h.membro_id === m.id).map(h => [h.funcao, h.nivel])))
   }
 
   async function salvar(m: Membro, e: FormEvent) {
@@ -86,9 +92,18 @@ export default function Equipe() {
       nome: ed.nome.trim(),
       email: email || null,
       lider: ed.lider,
+      som: ed.som,
+      genero: ed.genero || null,
       // e-mail novo ainda não recebeu convite
       ...(mudouEmail ? { convite_enviado_em: null } : {}),
     }).eq('id', m.id)
+    if (!error) {
+      // habilidades: regrava o conjunto da pessoa (quem é do som não tem funções na escala)
+      const novas = ed.som ? [] : FUNCOES.filter(f => hedit[f.nome]).map(f => ({ membro_id: m.id, funcao: f.nome, nivel: hedit[f.nome]! }))
+      const d = await supabase.from('membro_funcoes').delete().eq('membro_id', m.id)
+      const i = !d.error && novas.length ? await supabase.from('membro_funcoes').insert(novas) : d
+      if (i.error) { setOcupado(''); return avisar(`Dados salvos, mas as funções não: ${i.error.message}`, false) }
+    }
     setOcupado('')
     if (error) return avisar(erroBanco(error.message), false)
     avisar(mudouEmail && email ? 'Salvo. Envie o convite para o novo e-mail.' : 'Membro atualizado.')
@@ -130,10 +145,23 @@ export default function Equipe() {
               <input type="checkbox" checked={novo.lider} onChange={e => setNovo({ ...novo, lider: e.target.checked })} />
               Também será líder
             </label>
+            <label className="chip">
+              <input type="checkbox" checked={novo.som} onChange={e => setNovo({ ...novo, som: e.target.checked })} />
+              Equipe de som
+            </label>
             <label className="chip" aria-disabled={!novo.email}>
               <input type="checkbox" checked={convidarJa} disabled={!novo.email} onChange={e => setConvidarJa(e.target.checked)} />
               Enviar convite agora
             </label>
+            <select
+              aria-label="Gênero"
+              value={novo.genero} // ou ed.genero no editar
+              onChange={e => setNovo({ ...novo, genero: e.target.value as GeneroForm })}
+            >
+              <option value="">Gênero (opcional)</option>
+              <option value="M">Homem</option>
+              <option value="F">Mulher</option>
+            </select>
           </div>
           <button className="p" type="submit" disabled={ocupado === 'novo'}>
             {ocupado === 'novo' ? 'Salvando...' : convidarJa ? 'Adicionar e enviar convite' : 'Adicionar'}
@@ -153,6 +181,38 @@ export default function Equipe() {
                 <input type="checkbox" checked={ed.lider} onChange={e => setEd({ ...ed, lider: e.target.checked })} />
                 Líder
               </label>
+              <label className="chip">
+                <input type="checkbox" checked={ed.som} onChange={e => setEd({ ...ed, som: e.target.checked })} />
+                Equipe de som
+              </label>
+              <select
+                aria-label="Gênero"
+                value={novo.genero} // ou ed.genero no editar
+                onChange={e => setNovo({ ...novo, genero: e.target.value as GeneroForm })}
+              >
+                <option value="">Gênero (opcional)</option>
+                <option value="M">Homem</option>
+                <option value="F">Mulher</option>
+              </select>
+              {!ed.som && (
+                <div className="habs">
+                  <small className="empty">O que toca ou canta, e em que nível (usado para sugerir escalas equilibradas):</small>
+                  {FUNCOES.map(({ nome }) => (
+                    <div className="hab" key={nome}>
+                      <label className="chip">
+                        <input type="checkbox" checked={!!hedit[nome]}
+                          onChange={e => setHedit(h => { const n = { ...h }; if (e.target.checked) n[nome] = 2; else delete n[nome]; return n })} />
+                        {nome}
+                      </label>
+                      {hedit[nome] && (
+                        <select aria-label={`Nível em ${nome}`} value={hedit[nome]} onChange={e => setHedit(h => ({ ...h, [nome]: Number(e.target.value) as 1 | 2 | 3 }))}>
+                          {NIVEIS.map((n, k) => <option key={n} value={k + 1}>{n}</option>)}
+                        </select>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
               <div style={{ flexBasis: '100%' }}>
                 <FotoMembro membro={m} aoMudar={url => { setMembros(l => l.map(x => x.id === m.id ? { ...x, foto_url: url } : x)) }} />
               </div>
@@ -165,8 +225,11 @@ export default function Equipe() {
             <div key={m.id} className="row membro">
               <Avatar nome={m.nome} foto={m.foto_url} tam={32} />
               <span>
-                <b>{m.nome}{m.lider ? ' (líder)' : ''}</b>
+                <b>{m.nome}{m.lider ? ' (líder)' : ''}{m.som ? ' (som)' : ''}</b>
                 <small>{m.email ?? 'Sem e-mail cadastrado'}</small>
+                {habs.some(h => h.membro_id === m.id) && (
+                  <small>{habs.filter(h => h.membro_id === m.id).map(h => `${h.funcao} · ${NIVEIS[h.nivel - 1]}`).join(' | ')}</small>
+                )}
               </span>
               <Status m={m} />
               <div className="acoes">

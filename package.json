@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "dev:vercel": "vercel dev",
     "musicas:analisar": "tsx --env-file=.env scripts/importar-drive.ts",
-    "musicas:importar": "tsx --env-file=.env scripts/importar-drive.ts --gravar"
+    "musicas:importar": "tsx --env-file=.env scripts/importar-drive.ts --gravar",
+    "escalas:analisar": "tsx --env-file=.env scripts/importar-escalas.ts",
+    "escalas:importar": "tsx --env-file=.env scripts/importar-escalas.ts --gravar"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.50.0",
