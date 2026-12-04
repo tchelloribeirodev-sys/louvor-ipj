@@ -8,8 +8,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       manifest: {
-        name: 'Equipe de louvor',
-        short_name: 'Louvor',
+        name: 'Louvor IPJ',
+        short_name: 'Louvor IPJ',
         lang: 'pt-BR',
         start_url: '/',
         display: 'standalone',

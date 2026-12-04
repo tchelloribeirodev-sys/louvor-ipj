@@ -106,7 +106,7 @@ export default function App() {
   const [pronto, setPronto] = useState(false)
   const [aba, setAba] = useState('Início')
   const [lider, setLider] = useState(false)
-  const [eu, setEu] = useState<{ nome: string; foto_url: string | null } | null>(null)
+  const [eu, setEu] = useState<{ id: string; nome: string; foto_url: string | null } | null>(null)
   const [cifra, setCifra] = useState<(CifraInicial & { n: number }) | null>(null)
   const [menu, setMenu] = useState(false) // gaveta lateral (só no celular), sempre inicia fechada
 
@@ -127,8 +127,8 @@ export default function App() {
   const uid = sessao?.user.id
   useEffect(() => {
     if (!uid) { setLider(false); setEu(null); return }
-    supabase.from('membros').select('nome, lider, foto_url').eq('user_id', uid).maybeSingle()
-      .then(({ data }) => { setLider(!!data?.lider); setEu(data ? { nome: data.nome, foto_url: data.foto_url ?? null } : null) })
+    supabase.from('membros').select('id, nome, lider, foto_url').eq('user_id', uid).maybeSingle()
+      .then(({ data }) => { setLider(!!data?.lider); setEu(data ? { id: data.id, nome: data.nome, foto_url: data.foto_url ?? null } : null) })
   }, [uid])
 
   if (!pronto) return null
@@ -146,14 +146,14 @@ export default function App() {
             <path d="M4 6h16M4 12h16M4 18h16" />
           </svg>
         </button>
-        <h1><Logo tam={32} />Equipe de louvor</h1>
+        <h1><Logo tam={32} />Louvor IPJ</h1>
       </header>
 
       <div className={'lateral-fundo' + (menu ? ' aberta' : '')} onClick={() => setMenu(false)} aria-hidden="true" />
       <aside className={'lateral' + (menu ? ' aberta' : '')} aria-label="Menu">
         <div className="lateral-marca">
           <Logo tam={44} />
-          <div><b>Equipe de louvor</b><small>Igreja Presbiteriana do Jabaquara</small></div>
+          <div><b>Louvor IPJ</b><small>Igreja Presbiteriana do Jabaquara</small></div>
           <button className="fechar" onClick={() => setMenu(false)} aria-label="Fechar menu">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
@@ -176,13 +176,13 @@ export default function App() {
       <div className="principal">
       <main>
         {aba !== 'Início' && <><h2 className="pagina-titulo">{aba}</h2><p className="pagina-sub">{SUBTITULOS[aba]}</p></>}
-        {aba === 'Início' && <Inicio userId={sessao.user.id} onIr={irPara} />}
-        {aba === 'Escala' && <Escala lider={lider} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />}
+        {aba === 'Início' && <Inicio userId={sessao.user.id} lider={lider} onIr={irPara} />}
+        {aba === 'Escala' && <Escala lider={lider} membroId={eu?.id ?? null} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />}
         {aba === 'Perfil' && <Perfil userId={sessao.user.id} email={sessao.user.email} />}
         {aba === 'Equipe' && lider && <Equipe />}
         {aba === 'Configurações' && lider && <ConfigEmail />}
         {aba === 'Repertório' && (
-          <Repertorio lider={lider} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />
+          <Repertorio lider={lider} membroId={eu?.id ?? null} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />
         )}
         {aba === 'Cifras' && <Cifras key={cifra?.n ?? 0} lider={lider} inicial={cifra} />}
         {aba === 'Histórico' && <Historico />}

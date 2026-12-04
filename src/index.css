@@ -356,9 +356,8 @@ button.perigo:not(.p){color:var(--wr)}
 .musicas-lista .links .ico{width:15px;height:15px}
 @media (max-width:820px){.musicas-lista li{flex-wrap:wrap}.musicas-lista .links{margin-left:2.2rem;width:100%}}
 .culto-rodape{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;padding:.8rem 1.2rem;border-top:1px solid var(--ln)}
-details.editar-escala{border-top:1px solid var(--ln);padding:.8rem 1.2rem}
-details.editar-escala summary{cursor:pointer;font-weight:600;color:var(--ac);display:inline-flex;align-items:center;gap:.4rem}
-details.editar-escala .grid{margin-top:.8rem}
+div.editar-escala{border-top:1px solid var(--ln);padding:.8rem 1.2rem}
+.editar-escala .grid{margin-bottom:.2rem}
 .vazio-txt{color:var(--mut);margin:0}
 .culto-topo .data-bloco{flex:0 0 3rem;display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--acs);color:var(--ac);border-radius:10px;padding:.3rem 0;line-height:1.1}
 .culto-card.aberto .data-bloco{background:var(--ac);color:var(--onac)}
@@ -382,3 +381,13 @@ details.editar-escala .grid{margin-top:.8rem}
 .pane-det.palco .seq-barra{background:#0b0f14;border-color:#26323d}
 .pane-det.palco .seq-chips button:not(.on){background:#17202b;border-color:#26323d;color:#e7edf2}
 @media (max-width:820px){.seq-meio{display:none}.seq-barra{gap:.4rem}}
+
+/* ---- seletor de mês: ←  Dezembro 2026  → ---- */
+.com-mes{display:flex;flex-direction:column;gap:1rem}
+.sel-mes{display:flex;align-items:center;justify-content:space-between;gap:.5rem;background:var(--sf);border-radius:14px;padding:.5rem;box-shadow:0 1px 2px rgba(20,36,107,.06),0 6px 20px rgba(20,36,107,.06)}
+@media (prefers-color-scheme:dark){.sel-mes{box-shadow:none;border:1px solid var(--ln)}}
+.sel-mes .g{padding:.45rem .7rem;min-height:40px}
+.sel-mes-titulo{flex:1;text-align:center;line-height:1.2}
+.sel-mes-titulo b{display:block;font-family:"Bricolage Grotesque",system-ui,sans-serif;font-size:1.1rem}
+.sel-mes-titulo small{color:var(--mut)}
+.sel-hoje{font-size:.85rem}

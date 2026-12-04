@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Esqueleto from '../components/Esqueleto'
 import Icone from '../components/Icone'
+import SeletorMes, { filtrarMes, useFiltroMes } from '../components/SeletorMes'
 import { supabase } from '../lib/supabase'
 import { opcoesTom } from '../lib/transpor'
 import { diasEntre, fmtData, hoje } from '../lib/datas'
@@ -8,7 +9,7 @@ import type { Culto, Musica, RepertorioItem } from '../types'
 
 interface Uso { musica_id: string; data: string }
 
-export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
+export default function Repertorio({ lider, membroId, onAbrirCifra }: { lider: boolean; membroId: string | null; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
   const [cultos, setCultos] = useState<Culto[]>([])
   const [musicas, setMusicas] = useState<Musica[]>([])
   const [usos, setUsos] = useState<Uso[]>([])
@@ -17,6 +18,28 @@ export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; on
   const [novaId, setNovaId] = useState('')
   const [erro, setErro] = useState('')
   const [carregando, setCarregando] = useState(true)
+  const [meus, setMeus] = useState<Set<string> | null>(null) // cultos em que a pessoa está escalada
+  const filtro = useFiltroMes()
+  const mesIniciado = useRef(false)
+
+  useEffect(() => {
+    if (lider || !membroId) return
+    supabase.from('escala').select('culto_id').eq('membro_id', membroId)
+      .then(({ data }) => setMeus(new Set((data ?? []).map(e => e.culto_id as string))))
+  }, [lider, membroId])
+
+  // líder vê tudo; os demais só os cultos em que estão escalados
+  const acessiveis = cultos.filter(c => lider || (meus !== null && meus.has(c.id)))
+  const lista = filtrarMes(acessiveis, filtro.mes)
+
+  // seleção inicial: próximo culto acessível, com o calendário no mês dele
+  useEffect(() => {
+    if (mesIniciado.current || carregando || acessiveis.length === 0) return
+    mesIniciado.current = true
+    const alvo = acessiveis.find(c => c.data >= hoje()) ?? acessiveis[acessiveis.length - 1]
+    setCultoId(alvo.id)
+    filtro.setMes(alvo.data.slice(0, 7))
+  })
 
   const carregarUsos = useCallback(async () => {
     const { data } = await supabase.from('repertorio').select('musica_id, cultos(data)')
@@ -45,7 +68,6 @@ export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; on
       const lista = (c.data ?? []) as Culto[]
       setCultos(lista)
       setMusicas((m.data ?? []) as Musica[])
-      setCultoId((lista.find(x => x.data >= hoje()) ?? lista[lista.length - 1])?.id ?? null)
       await carregarUsos()
       setCarregando(false)
     })()
@@ -53,7 +75,7 @@ export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; on
 
   useEffect(() => { carregarItens(cultoId) }, [cultoId, carregarItens])
 
-  const culto = cultos.find(c => c.id === cultoId)
+  const culto = acessiveis.find(c => c.id === cultoId)
   const musica = (id: string) => musicas.find(m => m.id === id)
   const usadas = new Set(itens.map(i => i.musica_id))
   const disponiveis = musicas.filter(m => !usadas.has(m.id))
@@ -117,17 +139,21 @@ export default function Repertorio({ lider, onAbrirCifra }: { lider: boolean; on
         <h2>Repertório</h2>
         {carregando ? (
           <Esqueleto linhas={4} />
-        ) : cultos.length === 0 ? (
-          <p className="empty">Crie um culto na aba Escala para montar o repertório.</p>
+        ) : acessiveis.length === 0 ? (
+          <p className="empty">{lider ? 'Crie um culto na aba Escala para montar o repertório.' : 'Você ainda não foi escalado para nenhum culto.'}</p>
         ) : (
-          <div className="pills" role="tablist" aria-label="Culto">
-            {cultos.map(c => (
-              <button key={c.id} role="tab" aria-selected={c.id === cultoId}
-                className={'pill' + (c.id === cultoId ? ' on' : '')} onClick={() => setCultoId(c.id)}>
-                <b>{fmtData(c.data)}</b>
-                <small>{c.titulo}</small>
-              </button>
-            ))}
+          <div className="com-mes">
+            <SeletorMes datas={acessiveis.map(c => c.data)} mes={filtro.mes} onMes={filtro.setMes} />
+            <div className="pills" role="tablist" aria-label="Culto">
+              {lista.length === 0 && <p className="empty">Nenhum culto neste período.</p>}
+              {lista.map(c => (
+                <button key={c.id} role="tab" aria-selected={c.id === cultoId}
+                  className={'pill' + (c.id === cultoId ? ' on' : '')} onClick={() => setCultoId(c.id)}>
+                  <b>{fmtData(c.data)}</b>
+                  <small>{c.titulo}</small>
+                </button>
+              ))}
+            </div>
           </div>
         )}
       </section>

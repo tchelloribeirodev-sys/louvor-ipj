@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import Icone from '../components/Icone'
 import { confirmar } from '../components/Confirmar'
 import { avisar } from '../components/Avisos'
 import Avatar, { GrupoAvatares } from '../components/Avatar'
+import SeletorMes, { filtrarMes, useFiltroMes } from '../components/SeletorMes'
 import { FUNCOES, type Culto, type EscalaItem, type Funcao, type Membro, type Musica, type RepertorioItem } from '../types'
 
 const hoje = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })
@@ -19,9 +20,7 @@ const partes = (d: string) => {
   }
 }
 
-type Resp = PromiseLike<{ error: { message: string } | null }>
-
-export default function Escala({ lider, onAbrirCifra }: { lider: boolean; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
+export default function Escala({ lider, membroId, onAbrirCifra }: { lider: boolean; membroId: string | null; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
   const [cultos, setCultos] = useState<Culto[]>([])
   const [membros, setMembros] = useState<Membro[]>([])
   const [cultoId, setCultoId] = useState<string | null>(null)
@@ -29,7 +28,10 @@ export default function Escala({ lider, onAbrirCifra }: { lider: boolean; onAbri
   const [todas, setTodas] = useState<EscalaItem[]>([]) // escala de todos os cultos (para as fotos nos cards)
   const [rep, setRep] = useState<RepertorioItem[]>([])
   const [musicas, setMusicas] = useState<Musica[]>([])
-  const [anteriores, setAnteriores] = useState(false)
+  const filtro = useFiltroMes()
+  const mesIniciado = useRef(false)
+  const [editando, setEditando] = useState(false)
+  const [rascunho, setRascunho] = useState<{ funcao: Funcao; membro_id: string }[]>([])
   const [erro, setErro] = useState('')
   const [nova, setNova] = useState({ data: hoje(), titulo: '' })
 
@@ -61,6 +63,19 @@ export default function Escala({ lider, onAbrirCifra }: { lider: boolean; onAbri
   }, [carregarCultos])
 
   useEffect(() => { carregarEscala() }, [carregarEscala])
+  useEffect(() => { setEditando(false) }, [cultoId])
+
+  // visibilidade: líder vê tudo; os demais só os cultos em que estão escalados
+  const meus = new Set(todas.filter(e => e.membro_id === membroId).map(e => e.culto_id))
+  const acessiveis = cultos.filter(c => lider || (membroId !== null && meus.has(c.id)))
+
+  // abre o calendário no mês do próximo culto
+  useEffect(() => {
+    if (mesIniciado.current || acessiveis.length === 0) return
+    mesIniciado.current = true
+    const alvo = acessiveis.find(c => c.data >= hoje()) ?? acessiveis[acessiveis.length - 1]
+    filtro.setMes(alvo.data.slice(0, 7))
+  })
 
   useEffect(() => {
     (async () => {
@@ -73,29 +88,33 @@ export default function Escala({ lider, onAbrirCifra }: { lider: boolean; onAbri
     })()
   }, [])
 
-  async function executar(fn: () => Resp) {
-    const { error } = await fn()
-    setErro(error?.message ?? '')
-    await carregarEscala()
-  }
-
   const ativos = membros.filter(m => m.ativo)
-  const estaEscalado = (f: Funcao, m: string) => escala.some(e => e.funcao === f && e.membro_id === m)
 
-  const alternar = (funcao: Funcao, membroId: string) => {
-    const atual = escala.find(e => e.funcao === funcao && e.membro_id === membroId)
-    return executar(() =>
-      atual
-        ? supabase.from('escala').delete().eq('id', atual.id)
-        : supabase.from('escala').insert({ culto_id: cultoId, funcao, membro_id: membroId }),
-    )
-  }
+  // edição em rascunho: nada vai ao banco até clicar em Salvar
+  const abrirEdicao = () => { setRascunho(escala.map(e => ({ funcao: e.funcao, membro_id: e.membro_id }))); setEditando(true) }
+  const estaEscalado = (f: Funcao, m: string) => rascunho.some(e => e.funcao === f && e.membro_id === m)
+  const alternar = (funcao: Funcao, membro_id: string) =>
+    setRascunho(l => (l.some(e => e.funcao === funcao && e.membro_id === membro_id)
+      ? l.filter(e => !(e.funcao === funcao && e.membro_id === membro_id))
+      : [...l, { funcao, membro_id }]))
+  const definirUnico = (funcao: Funcao, membro_id: string) =>
+    setRascunho(l => [...l.filter(e => e.funcao !== funcao), ...(membro_id ? [{ funcao, membro_id }] : [])])
 
-  async function definirUnico(funcao: Funcao, membroId: string) {
-    const { error } = await supabase.from('escala').delete().eq('culto_id', cultoId).eq('funcao', funcao)
-    if (error) return setErro(error.message)
-    if (!membroId) return carregarEscala()
-    await executar(() => supabase.from('escala').insert({ culto_id: cultoId, funcao, membro_id: membroId }))
+  async function salvarEscala() {
+    const tirar = escala.filter(e => !rascunho.some(r => r.funcao === e.funcao && r.membro_id === e.membro_id))
+    const por = rascunho.filter(r => !escala.some(e => e.funcao === r.funcao && e.membro_id === r.membro_id))
+    if (tirar.length) {
+      const { error } = await supabase.from('escala').delete().in('id', tirar.map(e => e.id))
+      if (error) return setErro(error.message)
+    }
+    if (por.length) {
+      const { error } = await supabase.from('escala').insert(por.map(p => ({ culto_id: cultoId, ...p })))
+      if (error) return setErro(error.message)
+    }
+    setErro('')
+    await carregarEscala()
+    setEditando(false)
+    avisar('Escala salva.')
   }
 
   async function criarCulto() {
@@ -105,6 +124,7 @@ export default function Escala({ lider, onAbrirCifra }: { lider: boolean; onAbri
     setNova({ ...nova, titulo: '' })
     await carregarCultos()
     setCultoId(data.id)
+    filtro.setMes(data.data.slice(0, 7))
   }
 
   async function excluirCulto() {
@@ -135,10 +155,9 @@ export default function Escala({ lider, onAbrirCifra }: { lider: boolean; onAbri
     catch { avisar('Não foi possível copiar neste navegador.', false) }
   }
 
-  const futuros = cultos.filter(c => c.data >= hoje())
-  const passados = cultos.filter(c => c.data < hoje()).reverse()
+  const lista = filtrarMes(acessiveis, filtro.mes)
 
-  function Card({ c }: { c: Culto }) {
+  const card = (c: Culto) => {
     const aberto = c.id === cultoId
     const pessoas = pessoasDe(c.id)
     const mus = musicasDe(c.id)
@@ -198,43 +217,52 @@ export default function Escala({ lider, onAbrirCifra }: { lider: boolean; onAbri
               </div>
             </div>
 
-            <div className="culto-rodape">
-              <button className="g" onClick={() => copiarResumo(c)}><Icone nome="copiar" />Copiar resumo para o WhatsApp</button>
-            </div>
+            {lider && (
+              <div className="culto-rodape">
+                <button className="g" onClick={() => copiarResumo(c)}><Icone nome="copiar" />Copiar resumo para o WhatsApp</button>
+              </div>
+            )}
 
             {lider && (
-              <details className="editar-escala">
-                <summary><Icone nome="editar" />Editar escala</summary>
-                <div className="grid">
-                  {FUNCOES.map(({ nome, multi }) =>
-                    multi ? (
-                      <div key={nome} className="multi">
-                        <span className="lbl">{nome}</span>
-                        <div className="chips">
-                          {ativos.length === 0 && <span className="empty">Cadastre membros para escalar.</span>}
-                          {ativos.map(m => (
-                            <label key={m.id} className={'chip' + (estaEscalado(nome, m.id) ? ' on' : '')}>
-                              <input type="checkbox" checked={estaEscalado(nome, m.id)} onChange={() => alternar(nome, m.id)} />
-                              {m.nome}
-                            </label>
-                          ))}
-                        </div>
-                      </div>
-                    ) : (
-                      <label key={nome} className="fld">
-                        {nome}
-                        <select value={escala.find(e => e.funcao === nome)?.membro_id ?? ''} onChange={e => definirUnico(nome, e.target.value)}>
-                          <option value="">Vaga em aberto</option>
-                          {ativos.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
-                        </select>
-                      </label>
-                    ),
-                  )}
-                </div>
-                <p style={{ margin: '.8rem 0 0' }}>
-                  <button className="g d" onClick={excluirCulto}><Icone nome="lixeira" />Excluir este culto</button>
-                </p>
-              </details>
+              <div className="editar-escala">
+                {!editando ? (
+                  <button className="g" onClick={abrirEdicao}><Icone nome="editar" />Editar escala</button>
+                ) : (
+                  <>
+                    <div className="grid">
+                      {FUNCOES.map(({ nome, multi }) =>
+                        multi ? (
+                          <div key={nome} className="multi">
+                            <span className="lbl">{nome}</span>
+                            <div className="chips">
+                              {ativos.length === 0 && <span className="empty">Cadastre membros para escalar.</span>}
+                              {ativos.map(m => (
+                                <label key={m.id} className={'chip' + (estaEscalado(nome, m.id) ? ' on' : '')}>
+                                  <input type="checkbox" checked={estaEscalado(nome, m.id)} onChange={() => alternar(nome, m.id)} />
+                                  {m.nome}
+                                </label>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <label key={nome} className="fld">
+                            {nome}
+                            <select value={rascunho.find(e => e.funcao === nome)?.membro_id ?? ''} onChange={e => definirUnico(nome, e.target.value)}>
+                              <option value="">Vaga em aberto</option>
+                              {ativos.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                            </select>
+                          </label>
+                        ),
+                      )}
+                    </div>
+                    <div className="add" style={{ marginTop: '.9rem' }}>
+                      <button className="p" onClick={salvarEscala}><Icone nome="salvar" />Salvar</button>
+                      <button className="g" onClick={() => setEditando(false)}><Icone nome="fechar" />Cancelar</button>
+                      <button className="g d" style={{ marginLeft: 'auto' }} onClick={excluirCulto}><Icone nome="lixeira" />Excluir este culto</button>
+                    </div>
+                  </>
+                )}
+              </div>
             )}
           </div>
         )}
@@ -258,20 +286,17 @@ export default function Escala({ lider, onAbrirCifra }: { lider: boolean; onAbri
         </section>
       )}
 
-      <div className="sanfona">
-        {cultos.length === 0 && <p className="empty">Nenhum culto ainda.</p>}
-        {futuros.length === 0 && cultos.length > 0 && <p className="empty">Nenhum culto próximo agendado.</p>}
-        {futuros.map(c => <Card key={c.id} c={c} />)}
+      <div className="com-mes">
+        <SeletorMes datas={acessiveis.map(c => c.data)} mes={filtro.mes} onMes={filtro.setMes} />
+        <div className="sanfona">
+          {lista.length === 0 && (
+            <p className="empty">
+              {!lider && acessiveis.length === 0 ? 'Você ainda não foi escalado para nenhum culto.' : 'Nenhum culto neste período.'}
+            </p>
+          )}
+          {lista.map(c => <div key={c.id}>{card(c)}</div>)}
+        </div>
       </div>
-
-      {passados.length > 0 && (
-        <>
-          <button className="g" onClick={() => setAnteriores(a => !a)} aria-expanded={anteriores}>
-            {anteriores ? 'Ocultar cultos anteriores' : `Ver cultos anteriores (${passados.length})`}
-          </button>
-          {anteriores && <div className="sanfona" style={{ marginTop: '.8rem' }}>{passados.map(c => <Card key={c.id} c={c} />)}</div>}
-        </>
-      )}
     </>
   )
 }
