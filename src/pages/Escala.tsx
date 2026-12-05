@@ -34,6 +34,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
   const [editando, setEditando] = useState(false)
   const [rascunho, setRascunho] = useState<{ funcao: Funcao; membro_id: string }[]>([])
   const [repRasc, setRepRasc] = useState<{ musica_id: string; tom: string }[]>([])
+  const [vocais, setVocais] = useState<Set<string>>(new Set()) // chaves "membro|função" cadastradas em Equipe
   const [indisp, setIndisp] = useState<{ membro_id: string; data: string }[]>([])
   const [erro, setErro] = useState('')
   const [nova, setNova] = useState({ data: hoje(), titulo: '' })
@@ -61,6 +62,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
 
   useEffect(() => {
     carregarCultos()
+    supabase.from('membro_funcoes').select('membro_id, funcao').then(({ data }) => setVocais(new Set((data ?? []).map(x => `${x.membro_id}|${x.funcao}`))))
     supabase.from('indisponibilidades').select('membro_id, data').then(({ data }) => setIndisp((data ?? []) as { membro_id: string; data: string }[]))
     supabase.from('membros').select('*').order('nome')
       .then(({ data }) => setMembros((data ?? []) as Membro[]))
@@ -110,6 +112,8 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
     const n = [...l]; [n[i], n[j]] = [n[j], n[i]]; return n
   })
   const estaEscalado = (f: Funcao, m: string) => rascunho.some(e => e.funcao === f && e.membro_id === m)
+  // Cada função lista só quem está cadastrado nela (mantém quem já estava escalado, para não sumir da edição)
+  const candidatos = (f: Funcao) => ativos.filter(m => vocais.has(`${m.id}|${f}`) || estaEscalado(f, m.id))
   const alternar = (funcao: Funcao, membro_id: string) =>
     setRascunho(l => (l.some(e => e.funcao === funcao && e.membro_id === membro_id)
       ? l.filter(e => !(e.funcao === funcao && e.membro_id === membro_id))
@@ -271,8 +275,8 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
                           <div key={nome} className="multi">
                             <span className="lbl">{nome}</span>
                             <div className="chips">
-                              {ativos.length === 0 && <span className="empty">Cadastre membros para escalar.</span>}
-                              {ativos.map(m => (
+                              {candidatos(nome).length === 0 && <span className="empty">Nenhum membro cadastrado em {nome}. Marque em Equipe → editar.</span>}
+                              {candidatos(nome).map(m => (
                                 <label key={m.id} className={'chip' + (estaEscalado(nome, m.id) ? ' on' : '') + (indisponivel(m.id) ? ' indisp' : '')} title={indisponivel(m.id) ? 'Marcou indisponibilidade nesta data' : undefined}>
                                   <input type="checkbox" checked={estaEscalado(nome, m.id)} onChange={() => alternar(nome, m.id)} />
                                   {m.nome}{indisponivel(m.id) ? ' (indisponível)' : ''}
@@ -285,7 +289,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
                             {nome}
                             <select value={rascunho.find(e => e.funcao === nome)?.membro_id ?? ''} onChange={e => definirUnico(nome, e.target.value)}>
                               <option value="">Vaga em aberto</option>
-                              {ativos.map(m => <option key={m.id} value={m.id}>{m.nome}{indisponivel(m.id) ? ' (indisponível)' : ''}</option>)}
+                              {candidatos(nome).map(m => <option key={m.id} value={m.id}>{m.nome}{indisponivel(m.id) ? ' (indisponível)' : ''}</option>)}
                             </select>
                           </label>
                         ),

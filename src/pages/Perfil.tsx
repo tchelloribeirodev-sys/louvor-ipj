@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import Esqueleto from '../components/Esqueleto'
 import { supabase } from '../lib/supabase'
 import FotoMembro from '../components/FotoMembro'
+import OfflineStatus from '../components/OfflineStatus'
 import LembretesPush from '../components/LembretesPush'
 import type { Membro } from '../types'
 
@@ -22,6 +23,7 @@ export default function Perfil({ userId, email, lider = false }: { userId: strin
         <>
           <p style={{ margin: '0 0 1rem' }}><b>{m.nome}</b><br /><small>{email ?? m.email}</small></p>
           <FotoMembro membro={m} tam={72} aoMudar={url => setM({ ...m, foto_url: url })} />
+          <OfflineStatus userId={userId} />
           <LembretesPush membroId={m.id} lider={lider} />
         </>
       )}

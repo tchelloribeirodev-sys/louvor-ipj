@@ -5,6 +5,7 @@ import Icone from '../components/Icone'
 import { supabase } from '../lib/supabase'
 import { api } from '../lib/api'
 import { avisar } from '../components/Avisos'
+import { lerOffline, type PacoteOffline } from '../lib/offline'
 import { TONS, duasLinhasParaInline, ehLinhaDeAcordes, opcoesTom, transporCifra } from '../lib/transpor'
 import { CATEGORIAS, type Musica } from '../types'
 
@@ -21,7 +22,11 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
   const [carregando, setCarregando] = useState(true)
   const [selId, setSelId] = useState<string | null>(inicial?.id ?? null)
   const [tom, setTom] = useState<string | null>(inicial?.tom ?? null)
-  const seq = inicial?.sequencia && inicial.sequencia.length > 1 ? inicial.sequencia : null // músicas do culto, em ordem
+  const [offline, setOffline] = useState(false)
+  const [pacote, setPacote] = useState<PacoteOffline | null>(lerOffline)
+  const [seqLocal, setSeqLocal] = useState<{ itens: SequenciaItem[]; rotulo: string } | null>(null)
+  const seq = inicial?.sequencia && inicial.sequencia.length > 1 ? inicial.sequencia : seqLocal && seqLocal.itens.length > 1 ? seqLocal.itens : null // músicas do culto, em ordem
+  const rotuloSeq = inicial?.sequencia && inicial.sequencia.length > 1 ? inicial.rotulo : seqLocal?.rotulo
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState<string>('Todas')
   const [fonte, setFonte] = useState(0.95)
@@ -77,13 +82,39 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
     return () => cancelAnimationFrame(raf)
   }, [vel, cheia, selId])
 
-  const carregar = useCallback(async () => {
-    const { data, error } = await supabase.from('musicas').select('*').order('titulo')
-    if (error) setErro(error.message)
-    setMusicas((data ?? []) as Musica[])
+  // sem internet (ou falha de rede): usa a cópia salva no aparelho (só músicas dos próximos cultos)
+  const usarCopia = useCallback(() => {
+    const p = lerOffline()
+    setPacote(p)
+    setMusicas(p?.musicas ?? [])
+    setOffline(true)
     setCarregando(false)
   }, [])
+  const carregar = useCallback(async () => {
+    if (!navigator.onLine) return usarCopia()
+    const { data, error } = await supabase.from('musicas').select('*').order('titulo')
+    if (error) {
+      if (lerOffline()) return usarCopia()
+      setErro(error.message)
+    }
+    setOffline(false)
+    setPacote(lerOffline())
+    setMusicas((data ?? []) as Musica[])
+    setCarregando(false)
+  }, [usarCopia])
   useEffect(() => { carregar() }, [carregar])
+  useEffect(() => {
+    window.addEventListener('online', carregar)
+    window.addEventListener('offline', usarCopia)
+    return () => { window.removeEventListener('online', carregar); window.removeEventListener('offline', usarCopia) }
+  }, [carregar, usarCopia])
+
+  const abrirCulto = (c: PacoteOffline['cultos'][number]) => {
+    if (!c.itens.length) return avisar('Este culto ainda não tem repertório.', false)
+    const dia = new Date(c.data + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })
+    setSeqLocal({ itens: c.itens.map(i => ({ id: i.musica_id, tom: i.tom })), rotulo: `${c.titulo} · ${dia}` })
+    setSelId(c.itens[0].musica_id); setTom(c.itens[0].tom); setEd(null); setErro('')
+  }
 
   const lista = useMemo(() => {
     const q = busca.trim().toLowerCase()
@@ -174,8 +205,21 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
       <section className="pane-lista">
         <div className="head-line">
           <h2>Músicas</h2>
-          {lider && <button className="p" onClick={novo}><Icone nome="mais" />Nova</button>}
+          {lider && !offline && <button className="p" onClick={novo}><Icone nome="mais" />Nova</button>}
         </div>
+        {offline && <p className="empty" role="status">Sem conexão: mostrando as cifras salvas neste aparelho (próximos cultos).</p>}
+        {pacote && pacote.cultos.length > 0 && (
+          <div style={{ marginBottom: '.7rem' }}>
+            <span className="lbl">Próximos cultos (funcionam offline)</span>
+            <div className="chips">
+              {pacote.cultos.map(c => (
+                <button key={c.id} type="button" className="chip" onClick={() => abrirCulto(c)}>
+                  {new Date(c.data + 'T12:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} · {c.titulo}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <input
           className="busca" type="search" placeholder="Buscar por título ou artista" aria-label="Buscar"
           value={busca} onChange={e => setBusca(e.target.value)}
@@ -311,7 +355,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
                   <Icone nome="voltar" />
                   <span><small>Anterior</small><b>{idx > 0 ? tituloDe(seq[idx - 1].id) : '—'}</b></span>
                 </button>
-                <span className="seq-meio"><small>{inicial?.rotulo ?? 'Repertório'}</small><b>{idx + 1} de {seq.length}</b></span>
+                <span className="seq-meio"><small>{rotuloSeq ?? 'Repertório'}</small><b>{idx + 1} de {seq.length}</b></span>
                 <button className="p" disabled={idx === seq.length - 1} onClick={() => irSeq(idx + 1)}>
                   <span><small>Próxima</small><b>{idx < seq.length - 1 ? `${tituloDe(seq[idx + 1].id)} · ${seq[idx + 1].tom}` : 'Fim do repertório'}</b></span>
                   <Icone nome="direita" />

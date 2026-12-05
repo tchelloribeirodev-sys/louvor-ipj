@@ -16,6 +16,7 @@ import Confirmar from './components/Confirmar'
 import SenhaInput from './components/SenhaInput'
 import Icone from './components/Icone'
 import Avisos from './components/Avisos'
+import { lerOffline, sincronizarOffline } from './lib/offline'
 import GerarEscala from './pages/GerarEscala'
 import Indisponibilidades from './pages/Indisponibilidade'
 
@@ -115,6 +116,7 @@ export default function App() {
   const [som, setSom] = useState(false)
   const [eu, setEu] = useState<{ id: string; nome: string; foto_url: string | null } | null>(null)
   const [cifra, setCifra] = useState<(CifraInicial & { n: number }) | null>(null)
+  const [semRede, setSemRede] = useState(false) // aberto sem internet e sem sessão: só cifras salvas
   const [menu, setMenu] = useState(false) // gaveta lateral (só no celular), sempre inicia fechada
 
   useEffect(() => {
@@ -126,7 +128,8 @@ export default function App() {
   }, [menu])
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => { setSessao(data.session); setPronto(true) })
+    supabase.auth.getSession().then(({ data }) => { setSessao(data.session); setSemRede(!data.session && !navigator.onLine && !!lerOffline()); setPronto(true) })
+      .catch(() => { setSemRede(!navigator.onLine && !!lerOffline()); setPronto(true) })
     const { data } = supabase.auth.onAuthStateChange((_ev, s) => setSessao(s))
     return () => data.subscription.unsubscribe()
   }, [])
@@ -138,11 +141,36 @@ export default function App() {
       .then(({ data }) => { setLider(!!data?.lider); setSom(!!data?.som); setEu(data ? { id: data.id, nome: data.nome, foto_url: data.foto_url ?? null } : null) })
   }, [uid])
 
+  // mantém a cópia offline em dia: ao entrar e sempre que a internet volta
+  useEffect(() => {
+    if (!uid) return
+    const sync = () => { if (navigator.onLine) sincronizarOffline(uid).catch(() => {}) }
+    sync()
+    window.addEventListener('online', sync)
+    return () => window.removeEventListener('online', sync)
+  }, [uid])
+
   if (!pronto) return null
+  if (!sessao && semRede) {
+    return (
+      <>
+        <Avisos />
+        <Confirmar />
+        <div className="principal"><main>
+          <h2 className="pagina-titulo">Louvor IPJ · offline</h2>
+          <p className="pagina-sub">Sem conexão. Você pode abrir as cifras dos próximos cultos salvas neste aparelho.</p>
+          <Cifras lider={false} inicial={null} />
+          <div className="add"><button className="g" onClick={() => location.reload()}>Tentar conectar de novo</button></div>
+        </main></div>
+      </>
+    )
+  }
   if (!sessao) return <Login />
   if (sessao.user.user_metadata?.trocar_senha === true) return <TrocarSenha />
 
-  const abas = lider ? [...ABAS, ...ABAS_LIDER] : ABAS
+  // Histórico mostra totais da equipe toda: só líder e som (os demais não enxergam os cultos dos outros)
+  const abasBase = lider || som ? ABAS : ABAS.filter(a => a !== 'Histórico')
+  const abas = lider ? [...abasBase, ...ABAS_LIDER] : abasBase
   const irPara = (a: string) => { setCifra(null); setAba(a); setMenu(false) }
 
   return (
@@ -193,7 +221,7 @@ export default function App() {
           <Repertorio lider={lider} verTudo={lider || som} membroId={eu?.id ?? null} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />
         )}
         {aba === 'Cifras' && <Cifras key={cifra?.n ?? 0} lider={lider} inicial={cifra} />}
-        {aba === 'Histórico' && <Historico />}
+        {aba === 'Histórico' && (lider || som) && <Historico />}
         {aba === 'Indisponibilidade' && <Indisponibilidades lider={lider} membroId={eu?.id ?? null} />}
         {aba === 'Gerar Escala' && lider && <GerarEscala onIrParaEscala={() => irPara('Escala')} />}
       </main>
