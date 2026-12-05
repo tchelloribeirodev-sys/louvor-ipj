@@ -27,7 +27,8 @@ const fmtData = (d: string) =>
 interface CultoProposto {
   culto_id: string
   justificativa: string
-  escalados: { funcao: Funcao; membro_id: string }[]
+  avisos?: string[]
+  escalados: { funcao: Funcao; membro_id: string; motivo?: string }[]
 }
 
 export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => void }) {
@@ -63,6 +64,7 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
 
   const [obsGerais, setObsGerais] = useState('')
   const [proposta, setProposta] = useState<CultoProposto[] | null>(null)
+  const [aba, setAba] = useState<'regras' | 'geracao' | 'previa' | 'justificativa'>('geracao')
 
   const carregar = useCallback(async () => {
     const [c, m, h, e, i] = await Promise.all([
@@ -103,6 +105,7 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
     }
     setSelecionados(mapa)
     setProposta(null)
+    setAba(a => (a === 'previa' || a === 'justificativa' ? 'geracao' : a))
     setObsGerais('')
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mesAtual, cultosDoMes])
@@ -176,6 +179,7 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
       })
       setObsGerais(resp.observacoes_gerais)
       setProposta(resp.cultos)
+      setAba('previa')
       avisar('Sugestão de escala gerada. Revise antes de aplicar.')
     } catch (e) {
       avisar((e as Error).message, false)
@@ -302,8 +306,24 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
 
   return (
     <>
-      <GerenciadorRegras key={chaveRegras} membros={membros} aoAlterar={setRegras} />
+      <div className="chips" role="tablist" aria-label="Etapas da geração" style={{ marginBottom: '1rem' }}>
+        {([
+          ['regras', 'Regras'],
+          ['geracao', 'Geração'],
+          ...(proposta ? [['previa', 'Prévia'], ['justificativa', 'Justificativa da IA']] : []),
+        ] as [typeof aba, string][]).map(([id, rotulo]) => (
+          <button key={id} type="button" role="tab" aria-selected={aba === id} className={'chip' + (aba === id ? ' on' : '')} onClick={() => setAba(id)}>
+            {rotulo}
+          </button>
+        ))}
+      </div>
 
+      {/* sempre montado (só escondido) para manter as regras carregadas e sincronizadas com a validação */}
+      <div style={{ display: aba === 'regras' ? undefined : 'none' }}>
+        <GerenciadorRegras key={chaveRegras} membros={membros} aoAlterar={setRegras} />
+      </div>
+
+      {aba === 'geracao' && (
       <section>
         <h2>Gerar escala do mês</h2>
         <p className="empty">
@@ -438,8 +458,9 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
           </div>
         )}
       </section>
+      )}
 
-      {proposta && (
+      {proposta && aba === 'previa' && (
         <section>
           <div className="head-line">
             <h2>Prévia da escala sugerida</h2>
@@ -558,6 +579,39 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
                     </div>
                   </div>
                 </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {proposta && aba === 'justificativa' && (
+        <section>
+          <div className="head-line"><h2>Justificativa da IA</h2></div>
+          <div className="justificativa-ia">
+            <p className="empty">Por que a IA escolheu cada pessoa. Itens sem texto foram alterados por você depois da sugestão.</p>
+            {obsGerais && <p><b>Visão geral:</b> {obsGerais}</p>}
+            {proposta.map(item => {
+              const culto = cultos.find(c => c.id === item.culto_id)
+              if (!culto) return null
+              const ordem = (f: string) => FUNCOES.findIndex(x => x.nome === f)
+              return (
+                <article key={item.culto_id} className="just-culto">
+                  <h3>{culto.titulo} · {fmtData(culto.data)}</h3>
+                  {item.justificativa && <p className="nc">{item.justificativa}</p>}
+                  <ul>
+                    {[...item.escalados].sort((a, b) => ordem(a.funcao) - ordem(b.funcao)).map(e => {
+                      const m = membros.find(x => x.id === e.membro_id)
+                      const niv = nivelDe(e.membro_id, e.funcao)
+                      return (
+                        <li key={e.funcao + e.membro_id}>
+                          <b>{m?.nome ?? 'Membro'}</b> — {e.funcao}{niv ? ` (${niv})` : ''}
+                          <small>{e.motivo || 'Alterado manualmente (sem justificativa da IA).'}</small>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </article>
               )
             })}
           </div>

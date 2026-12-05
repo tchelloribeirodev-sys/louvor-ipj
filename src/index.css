@@ -406,3 +406,11 @@ div.editar-escala{border-top:1px solid var(--ln);padding:.8rem 1.2rem}
 .chip.indisp{border-color:var(--wr);color:var(--wr);background:color-mix(in srgb,var(--wr) 10%,var(--bg))}
 .chip.indisp.on{background:var(--wr);border-color:var(--wr);color:#fff}
 .nc{white-space:pre-line}
+
+/* Justificativa da IA */
+.justificativa-ia{display:flex;flex-direction:column;gap:.9rem}
+.just-culto{border:1px solid var(--ln);border-radius:12px;padding:.9rem;background:var(--bg)}
+.just-culto h3{margin:0 0 .4rem;font-size:1rem}
+.just-culto .nc{white-space:pre-line;color:var(--mut);margin:.2rem 0 .6rem}
+.just-culto ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.55rem}
+.just-culto li small{display:block;color:var(--mut);margin-top:.1rem}

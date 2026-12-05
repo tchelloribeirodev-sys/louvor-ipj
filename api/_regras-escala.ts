@@ -1,5 +1,5 @@
 // Regras obrigatórias aplicadas DEPOIS da resposta da IA (a IA é só uma sugestão; aqui está a garantia).
-export type Item = { funcao: string; membro_id: string }
+export type Item = { funcao: string; membro_id: string; motivo?: string }
 export interface MembroR { id: string; nome: string; genero: string | null; tipo_vocal: string | null }
 export interface Contexto {
   membros: MembroR[]
@@ -50,7 +50,7 @@ export function aplicarRegras(entrada: Item[], data: string, ctx: Contexto) {
         // quem já canta no dia tem a vantagem de não aumentar o time
         .sort((a, b) => Number(usados.has(b.id)) - Number(usados.has(a.id)) || 0)[0]
       if (cand) {
-        it = it.map(e => (e === tec ? { funcao: 'Teclado', membro_id: cand.id } : e))
+        it = it.map(e => (e === tec ? { funcao: 'Teclado', membro_id: cand.id, motivo: `Trocado automaticamente: o tecladista sugerido era iniciante e não havia violão avançado (${nome(tec.membro_id)}).` } : e))
         if (baterista === cand.id) it = it.filter(e => !(e.funcao === 'Vocal' && e.membro_id === cand.id))
         avisos.push(`${nome(tec.membro_id)} (teclado iniciante) sem violão avançado: trocado por ${cand.nome}.`)
       } else {

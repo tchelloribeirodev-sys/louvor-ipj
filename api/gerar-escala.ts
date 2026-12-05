@@ -41,8 +41,9 @@ const SCHEMA_RESPOSTA = {
                   enum: ['Vocal', 'Violão', 'Guitarra', 'Baixo', 'Teclado', 'Bateria'],
                 },
                 membro_id: { type: 'STRING' },
+                motivo: { type: 'STRING' },
               },
-              required: ['funcao', 'membro_id'],
+              required: ['funcao', 'membro_id', 'motivo'],
             },
           },
         },
@@ -219,6 +220,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       '6. Distribua a carga de forma equilibrada entre todos os membros ativos ao longo do período.',
       '7. Respeite rigorosamente as regras gerais permanentes (pares proibidos/obrigatórios, intervalo entre domingos considerando também o histórico recente e todas as regras livres de equilíbrio técnico por nível).',
       '8. Aplique também a instrução específica do mês (se informada) como diretriz pontual deste período.',
+      '8b. Para CADA pessoa escalada, preencha "motivo" com 1 ou 2 frases em português: por que ela foi escolhida para essa função neste culto (nível técnico, equilíbrio com os demais, carga/descanso recente, gênero ou tipo vocal, regra aplicada) e, se relevante, por que preterimos alternativas óbvias. Seja específico e honesto; não invente fatos que não estejam nos dados.',
       '9. No campo "justificativa" de cada culto, explique brevemente em português como o nível técnico, o equilíbrio de homens/mulheres e as regras foram atendidos.',
       '',
       instrucaoExtra
@@ -272,7 +274,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       cultos: {
         culto_id: string
         justificativa: string
-        escalados: { funcao: string; membro_id: string }[]
+        escalados: { funcao: string; membro_id: string; motivo?: string }[]
       }[]
     }
 
