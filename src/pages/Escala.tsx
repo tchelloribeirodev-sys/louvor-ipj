@@ -34,6 +34,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
   const [editando, setEditando] = useState(false)
   const [rascunho, setRascunho] = useState<{ funcao: Funcao; membro_id: string }[]>([])
   const [repRasc, setRepRasc] = useState<{ musica_id: string; tom: string }[]>([])
+  const [indisp, setIndisp] = useState<{ membro_id: string; data: string }[]>([])
   const [erro, setErro] = useState('')
   const [nova, setNova] = useState({ data: hoje(), titulo: '' })
 
@@ -60,6 +61,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
 
   useEffect(() => {
     carregarCultos()
+    supabase.from('indisponibilidades').select('membro_id, data').then(({ data }) => setIndisp((data ?? []) as { membro_id: string; data: string }[]))
     supabase.from('membros').select('*').order('nome')
       .then(({ data }) => setMembros((data ?? []) as Membro[]))
   }, [carregarCultos])
@@ -115,7 +117,12 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
   const definirUnico = (funcao: Funcao, membro_id: string) =>
     setRascunho(l => [...l.filter(e => e.funcao !== funcao), ...(membro_id ? [{ funcao, membro_id }] : [])])
 
+  const dataDoCulto = cultos.find(c => c.id === cultoId)?.data
+  const indisponivel = (membroId: string) => !!dataDoCulto && indisp.some(i => i.membro_id === membroId && i.data === dataDoCulto)
+
   async function salvarEscala() {
+    const ind = [...new Set(rascunho.filter(x => indisponivel(x.membro_id)).map(x => membros.find(m => m.id === x.membro_id)?.nome ?? ''))]
+    if (ind.length && !(await confirmar(`${ind.join(', ')} marcou(aram) indisponibilidade nesta data. Salvar mesmo assim?`, 'Escalar indisponível?'))) return
     const tirar = escala.filter(e => !rascunho.some(r => r.funcao === e.funcao && r.membro_id === e.membro_id))
     const por = rascunho.filter(r => !escala.some(e => e.funcao === r.funcao && e.membro_id === r.membro_id))
     if (tirar.length) {
@@ -266,9 +273,9 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
                             <div className="chips">
                               {ativos.length === 0 && <span className="empty">Cadastre membros para escalar.</span>}
                               {ativos.map(m => (
-                                <label key={m.id} className={'chip' + (estaEscalado(nome, m.id) ? ' on' : '')}>
+                                <label key={m.id} className={'chip' + (estaEscalado(nome, m.id) ? ' on' : '') + (indisponivel(m.id) ? ' indisp' : '')} title={indisponivel(m.id) ? 'Marcou indisponibilidade nesta data' : undefined}>
                                   <input type="checkbox" checked={estaEscalado(nome, m.id)} onChange={() => alternar(nome, m.id)} />
-                                  {m.nome}
+                                  {m.nome}{indisponivel(m.id) ? ' (indisponível)' : ''}
                                 </label>
                               ))}
                             </div>
@@ -278,7 +285,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
                             {nome}
                             <select value={rascunho.find(e => e.funcao === nome)?.membro_id ?? ''} onChange={e => definirUnico(nome, e.target.value)}>
                               <option value="">Vaga em aberto</option>
-                              {ativos.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                              {ativos.map(m => <option key={m.id} value={m.id}>{m.nome}{indisponivel(m.id) ? ' (indisponível)' : ''}</option>)}
                             </select>
                           </label>
                         ),

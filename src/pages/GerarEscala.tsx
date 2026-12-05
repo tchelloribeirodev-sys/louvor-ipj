@@ -267,6 +267,11 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
       return
     }
 
+    if (conflitos.some(c => /indisponibilidade/.test(c)) &&
+      !(await confirmar('Há pessoas escaladas em datas em que marcaram indisponibilidade (veja os avisos). Aplicar mesmo assim?', 'Aplicar com indisponíveis?'))) {
+      return
+    }
+
     setAplicando(true)
     try {
       const idsCultos = proposta.map(p => p.culto_id)

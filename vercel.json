@@ -1,1 +1,1 @@
-{ "rewrites": [{ "source": "/((?!api/|@|.*\\.).*)", "destination": "/index.html" }] }
+{ "crons": [{ "path": "/api/lembretes", "schedule": "0 12 * * *" }], "rewrites": [{ "source": "/((?!api/|@|.*\\.).*)", "destination": "/index.html" }] }

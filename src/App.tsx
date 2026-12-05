@@ -185,7 +185,7 @@ export default function App() {
         {aba !== 'Início' && <><h2 className="pagina-titulo">{aba}</h2><p className="pagina-sub">{SUBTITULOS[aba]}</p></>}
         {aba === 'Início' && <Inicio userId={sessao.user.id} lider={lider || som} onIr={irPara} />}
         {aba === 'Escala' && <Escala lider={lider} verTudo={lider || som} membroId={eu?.id ?? null} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />}
-        {aba === 'Perfil' && <Perfil userId={sessao.user.id} email={sessao.user.email} />}
+        {aba === 'Perfil' && <Perfil userId={sessao.user.id} email={sessao.user.email} lider={lider} />}
         {aba === 'Equipe' && lider && <Equipe />}
         {/*{aba === 'Configurações' && lider && <ConfigEmail />}*/}
         {aba === 'Configurações' && lider && <Configuracoes/>}

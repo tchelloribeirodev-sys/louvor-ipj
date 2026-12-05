@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { admin, decifrar, ErroHttp, exigirLider } from './_lib.js'
+import { aplicarRegras } from './_regras-escala.js'
 
 const NIVEIS_TXT: Record<number, string> = {
   1: 'Iniciante',
@@ -91,11 +92,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // 2. Dados do banco: cultos alvo, membros ativos (não-som), habilidades, regras e indisponibilidades
     const [cultosRes, membrosRes, habsRes, regrasRes, indispRes] = await Promise.all([
       admin.from('cultos').select('id, data, titulo, tipo').in('id', cultoIds).order('data'),
-      admin.from('membros').select('id, nome, genero, ativo, som').eq('ativo', true).eq('som', false).order('nome'),
+      admin.from('membros').select('id, nome, genero, tipo_vocal, ativo, som').eq('ativo', true).eq('som', false).order('nome'),
       admin.from('membro_funcoes').select('membro_id, funcao, nivel'),
       admin.from('regras_escala').select('*').eq('ativo', true),
       admin.from('indisponibilidades').select('membro_id, data, motivo'),
     ])
+
+    // Falha alta: antes um erro de permissão virava "lista vazia" e a IA nunca via as indisponibilidades.
+    const falha = [cultosRes, membrosRes, habsRes, regrasRes, indispRes].find(r => r.error)
+    if (falha?.error) {
+      throw new ErroHttp(500, `Erro ao ler dados do banco: ${falha.error.message}. Se falar de "permission denied", rode supabase/16_correcoes_permissoes.sql.`)
+    }
 
     const cultos = cultosRes.data ?? []
     const membros = membrosRes.data ?? []
@@ -143,6 +150,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         nome: m.nome,
         genero: m.genero ?? null,
         genero_descricao: m.genero ? GENERO_TXT[m.genero] : 'Não informado',
+        tipo_vocal: m.tipo_vocal ?? null,
         possui_nivel_avancado: temNivelAvancado,
         funcoes,
         datas_indisponiveis: datasIndisponiveis,
@@ -205,7 +213,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       '2. Use APENAS membro_id e funcao válidos presentes na lista de equipe abaixo. Nunca escale alguém em uma função que não está cadastrada para essa pessoa.',
       `3. Para cada culto, escale aproximadamente ${qtdVocal} pessoa(s) em "Vocal" (se houver pessoas disponíveis e habilitadas) e no máximo 1 pessoa por instrumento ("Violão", "Guitarra", "Baixo", "Teclado", "Bateria").`,
       '4. Respeite o equilíbrio de gênero configurado em "criterio_genero": padrão de até/cerca de 2 homens e 2 mulheres por culto, permitindo 1 homem ou 1 mulher quando houver falta de disponibilidade ou quando se aplicar a regra de homem de nível Avançado sozinho.',
-      '5. Evite escalar a mesma pessoa em duas funções diferentes no mesmo culto, salvo extrema falta de músicos.',
+      '5. Uma pessoa NUNCA pode estar em dois instrumentos no mesmo culto. Quem toca bateria NUNCA canta no mesmo culto. Violão e guitarra NUNCA no mesmo culto: escale um OU o outro. Os demais instrumentistas podem também cantar.',
+      '5b. Se o tecladista (função "Teclado") for nível Iniciante, o violão do culto deve ser nível Avançado; se não for possível, troque o tecladista por outro de nível Intermediário ou Avançado.',
+      '5c. PREFERÊNCIAS (nesta ordem, cumpra o que for possível sem quebrar as regras obrigatórias e explique o que ficou de fora): 4 vozes por culto, sendo 2 homens e 2 mulheres; entre as 2 mulheres, uma "soprano" e uma "contralto" (campo tipo_vocal); equilíbrio de carga entre membros.',
       '6. Distribua a carga de forma equilibrada entre todos os membros ativos ao longo do período.',
       '7. Respeite rigorosamente as regras gerais permanentes (pares proibidos/obrigatórios, intervalo entre domingos considerando também o histórico recente e todas as regras livres de equilíbrio técnico por nível).',
       '8. Aplique também a instrução específica do mês (se informada) como diretriz pontual deste período.',
@@ -283,16 +293,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           culto_id: c.culto_id,
           justificativa: c.justificativa ?? '',
           escalados: (c.escalados ?? []).filter(
-            e =>
+            (e, i, lista) =>
               idsMembrosValidos.has(e.membro_id) &&
-              !indisponiveisChaves.has(`${e.membro_id}|${dataCulto}`),
+              !indisponiveisChaves.has(`${e.membro_id}|${dataCulto}`) &&
+              lista.findIndex(x => x.membro_id === e.membro_id && x.funcao === e.funcao) === i,
           ),
         }
       })
 
+    const removidos = (resultado.cultos ?? []).reduce((n, c) => n + (c.escalados?.length ?? 0), 0) - cultosLimpos.reduce((n, c) => n + c.escalados.length, 0)
+    // Regras obrigatórias garantidas no servidor, independente do que a IA respondeu
+    const nivelDe = (mid: string, f: string) => habs.find(h => h.membro_id === mid && h.funcao === f)?.nivel ?? null
+    const carga = new Map<string, number>()
+    const cultosFinais = cultosLimpos.map(c => {
+      const r = aplicarRegras(c.escalados, dataPorCultoId.get(c.culto_id) ?? '', {
+        membros: membros.map(m => ({ id: m.id, nome: m.nome, genero: m.genero ?? null, tipo_vocal: m.tipo_vocal ?? null })),
+        nivel: nivelDe,
+        indisponivel: (mid, d) => indisponiveisChaves.has(`${mid}|${d}`),
+        carga,
+      })
+      return {
+        ...c,
+        escalados: r.escalados,
+        avisos: r.avisos,
+        justificativa: [c.justificativa, ...r.avisos.map(a => `• ${a}`)].filter(Boolean).join('\n'),
+      }
+    })
     return res.json({
+      aviso_servidor: removidos > 0 ? `${removidos} item(ns) da sugestão foram removidos automaticamente (indisponível na data, duplicado ou inválido).` : '',
       observacoes_gerais: resultado.observacoes_gerais ?? '',
-      cultos: cultosLimpos,
+      cultos: cultosFinais,
     })
   } catch (e) {
     const status = e instanceof ErroHttp ? e.status : 500

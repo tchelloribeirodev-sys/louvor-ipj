@@ -7,6 +7,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: { importScripts: ['push-sw.js'] }, // notificações push
       manifest: {
         name: 'Louvor IPJ',
         short_name: 'Louvor IPJ',

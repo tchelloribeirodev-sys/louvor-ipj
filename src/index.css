@@ -401,3 +401,8 @@ div.editar-escala{border-top:1px solid var(--ln);padding:.8rem 1.2rem}
 .habs .hab>b{min-width:5.5rem}
 .analisar-pdf{display:flex;flex-direction:column;gap:.35rem;align-items:flex-start}
 .analisar-pdf small{color:var(--mut)}
+
+/* indisponível na data do culto (edição da escala) */
+.chip.indisp{border-color:var(--wr);color:var(--wr);background:color-mix(in srgb,var(--wr) 10%,var(--bg))}
+.chip.indisp.on{background:var(--wr);border-color:var(--wr);color:#fff}
+.nc{white-space:pre-line}

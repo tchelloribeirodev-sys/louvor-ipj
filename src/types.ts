@@ -40,6 +40,7 @@ export interface Membro {
   nome: string
   email: string | null
   genero?: Genero | null
+  tipo_vocal?: 'soprano' | 'contralto' | null
   lider: boolean
   som?: boolean
   ativo: boolean

@@ -9,8 +9,8 @@ import Avatar from '../components/Avatar'
 import FotoMembro from '../components/FotoMembro'
 
 type GeneroForm = '' | 'M' | 'F'
-type Dados = { nome: string; email: string; lider: boolean; som: boolean, genero: string }
-const vazio: Dados = { nome: '', email: '', lider: false, som: false, genero: '' as '' | 'M' | 'F' }
+type Dados = { nome: string; email: string; lider: boolean; som: boolean, genero: string; tipo_vocal: string }
+const vazio: Dados = { nome: '', email: '', lider: false, som: false, genero: '' as '' | 'M' | 'F', tipo_vocal: '' }
 const emailValido = (e: string) => /^\S+@\S+\.\S+$/.test(e)
 
 function erroBanco(msg: string) {
@@ -78,7 +78,7 @@ export default function Equipe() {
 
   function editar(m: Membro) {
     setEditando(m.id)
-    setEd({ nome: m.nome, email: m.email ?? '', lider: m.lider, som: !!m.som, genero: m.genero ?? ''})
+    setEd({ nome: m.nome, email: m.email ?? '', lider: m.lider, som: !!m.som, genero: m.genero ?? '', tipo_vocal: m.tipo_vocal ?? '' })
     setHedit(Object.fromEntries(habs.filter(h => h.membro_id === m.id).map(h => [h.funcao, h.nivel])))
   }
 
@@ -94,6 +94,7 @@ export default function Equipe() {
       lider: ed.lider,
       som: ed.som,
       genero: ed.genero || null,
+      tipo_vocal: ed.genero === 'F' && hedit.Vocal ? ed.tipo_vocal || null : null,
       // e-mail novo ainda não recebeu convite
       ...(mudouEmail ? { convite_enviado_em: null } : {}),
     }).eq('id', m.id)
@@ -194,6 +195,13 @@ export default function Equipe() {
                 <option value="M">Homem</option>
                 <option value="F">Mulher</option>
               </select>
+              {ed.genero === 'F' && !ed.som && hedit.Vocal && (
+                <select aria-label="Tipo vocal" value={ed.tipo_vocal} onChange={e => setEd({ ...ed, tipo_vocal: e.target.value })}>
+                  <option value="">Tipo vocal (opcional)</option>
+                  <option value="soprano">Soprano</option>
+                  <option value="contralto">Contralto</option>
+                </select>
+              )}
               {!ed.som && (
                 <div className="habs">
                   <small className="empty">O que toca ou canta, e em que nível (usado para sugerir escalas equilibradas):</small>
