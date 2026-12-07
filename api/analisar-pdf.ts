@@ -38,6 +38,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       alternativa: o.tom?.alternativa ?? null,
       confiavel: !!o.tom && o.tom.total >= 4 && o.tom.folga >= 1.5,
       acordes: o.acordes.length,
+      colunas: o.colunas > 0,
     })
   } catch (e) {
     const err = e as ErroHttp

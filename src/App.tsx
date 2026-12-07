@@ -17,14 +17,17 @@ import SenhaInput from './components/SenhaInput'
 import Icone from './components/Icone'
 import Avisos from './components/Avisos'
 import { lerOffline, sincronizarOffline } from './lib/offline'
+import Ferramentas from './pages/Ferramentas'
+import InstalarApp from './components/InstalarApp'
 import GerarEscala from './pages/GerarEscala'
 import Indisponibilidades from './pages/Indisponibilidade'
 
-const ABAS = ['Início', 'Escala', 'Repertório', 'Cifras', 'Histórico', 'Perfil', 'Indisponibilidade']
+const ABAS = ['Início', 'Escala', 'Repertório', 'Cifras', 'Ferramentas', 'Histórico', 'Perfil', 'Indisponibilidade']
 const SUBTITULOS: Record<string, string> = {
   'Escala': 'Quem toca em cada culto e ensaio',
   'Repertório': 'As músicas e os tons de cada culto',
   'Cifras': 'Letras e cifras, com troca de tom',
+  'Ferramentas': 'Metrônomo e afinador',
   'Histórico': 'Participação de músicas e pessoas',
   'Perfil': 'Seus dados e a sua foto',
   'Equipe': 'Membros e acessos',
@@ -210,9 +213,11 @@ export default function App() {
       <Confirmar />
       <div className="principal">
       <main>
+        {aba === 'Início' && <InstalarApp />}
         {aba !== 'Início' && <><h2 className="pagina-titulo">{aba}</h2><p className="pagina-sub">{SUBTITULOS[aba]}</p></>}
         {aba === 'Início' && <Inicio userId={sessao.user.id} lider={lider || som} onIr={irPara} />}
         {aba === 'Escala' && <Escala lider={lider} verTudo={lider || som} membroId={eu?.id ?? null} onAbrirCifra={(id, tom, sequencia, rotulo) => { setCifra({ id, tom, sequencia, rotulo, n: Date.now() }); setAba('Cifras') }} />}
+        {aba === 'Ferramentas' && <Ferramentas />}
         {aba === 'Perfil' && <Perfil userId={sessao.user.id} email={sessao.user.email} lider={lider} />}
         {aba === 'Equipe' && lider && <Equipe />}
         {/*{aba === 'Configurações' && lider && <ConfigEmail />}*/}

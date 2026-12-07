@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import Icone from '../components/Icone'
+import { compartilharImagens, gerarImagensEscala, type CultoImg } from '../lib/imagemEscala'
 import { confirmar } from '../components/Confirmar'
 import { avisar } from '../components/Avisos'
 import Avatar, { GrupoAvatares } from '../components/Avatar'
@@ -188,11 +189,68 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
         .map(e => membros.find(m => m.id === e.membro_id)?.nome).filter(Boolean)
       return nomes.length ? `• ${f.nome}: ${nomes.join(', ')}` : null
     }).filter(Boolean)
-    const mus = musicasDe(c.id).map((x, i) => `${i + 1}. ${x.m!.titulo} (${x.item.tom})`)
+    const mus = musicasDe(c.id).map((x, i) => `${i + 1}. ${x.m!.titulo}`)
     const data = new Date(c.data + 'T12:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })
     const txt = [`*${c.titulo}* — ${data}`, '', '*Equipe*', ...(porFuncao.length ? porFuncao : ['(ninguém escalado)']), '', '*Músicas*', ...(mus.length ? mus : ['(repertório em aberto)'])].join('\n')
     try { await navigator.clipboard.writeText(txt); avisar('Resumo copiado. É só colar no grupo.') }
     catch { avisar('Não foi possível copiar neste navegador.', false) }
+  }
+
+  const [gerandoImg, setGerandoImg] = useState(false)
+
+  // Substituição de um membro já escalado (fica registrada para o relatório)
+  const [subst, setSubst] = useState<{ item: EscalaItem; novoId: string; motivo: string } | null>(null)
+  const [salvandoSubst, setSalvandoSubst] = useState(false)
+  const candidatosSubst = subst
+    ? ativos.filter(m => m.id !== subst.item.membro_id && vocais.has(`${m.id}|${subst.item.funcao}`)
+        && !escala.some(e => e.funcao === subst.item.funcao && e.membro_id === m.id))
+    : []
+  async function confirmarSubstituicao() {
+    if (!subst || !subst.novoId) return
+    const { item, novoId, motivo } = subst
+    const novo = membros.find(m => m.id === novoId), antigo = membros.find(m => m.id === item.membro_id)
+    const culto = cultos.find(c => c.id === item.culto_id)
+    if (!novo || !antigo || !culto) return
+    const avisosS: string[] = []
+    if (indisp.some(i => i.membro_id === novoId && i.data === culto.data)) avisosS.push(`${novo.nome} marcou indisponibilidade nesta data.`)
+    const naEscala = (f: string) => escala.some(e => e.membro_id === novoId && e.funcao === f)
+    const INSTR = ['Violão', 'Guitarra', 'Baixo', 'Teclado', 'Bateria']
+    if (INSTR.includes(item.funcao)) {
+      const outro = INSTR.find(f => f !== item.funcao && naEscala(f))
+      if (outro) avisosS.push(`${novo.nome} já toca ${outro} neste culto (dois instrumentos).`)
+      if (item.funcao === 'Bateria' && naEscala('Vocal')) avisosS.push(`${novo.nome} já canta neste culto e quem toca bateria não canta.`)
+    }
+    if (item.funcao === 'Vocal' && naEscala('Bateria')) avisosS.push(`${novo.nome} toca bateria neste culto e não canta no mesmo dia.`)
+    if (avisosS.length && !(await confirmar(avisosS.join('\n') + '\nSubstituir mesmo assim?', 'Substituir com conflito?'))) return
+    setSalvandoSubst(true)
+    const up = await supabase.from('escala').update({ membro_id: novoId }).eq('id', item.id)
+    if (up.error) { setSalvandoSubst(false); return avisar(up.error.message, false) }
+    const log = await supabase.from('substituicoes').insert({
+      culto_id: item.culto_id, funcao: item.funcao, saiu_membro_id: item.membro_id, entrou_membro_id: novoId, motivo: motivo.trim() || null,
+    })
+    await carregarEscala()
+    setSalvandoSubst(false); setSubst(null)
+    if (log.error) return avisar(`Escala atualizada, mas o registro da substituição falhou: ${log.error.message}`, false)
+    avisar(`${antigo.nome} substituído(a) por ${novo.nome}.`)
+  }
+  const paraImagem = (c: Culto): CultoImg => {
+    const nomes = (f: string) => todas.filter(e => e.culto_id === c.id && e.funcao === f)
+      .map(e => membros.find(m => m.id === e.membro_id)?.nome).filter(Boolean) as string[]
+    return {
+      data: c.data, titulo: c.titulo,
+      instrumentos: { Bateria: nomes('Bateria'), Baixo: nomes('Baixo'), Violão: nomes('Violão'), Teclado: nomes('Teclado'), Guitarra: nomes('Guitarra') },
+      vozes: nomes('Vocal'),
+      musicas: musicasDe(c.id).map(x => x.m!.titulo),
+    }
+  }
+  async function compartilharImagem(cultosAlvo: Culto[], nome: string) {
+    if (!cultosAlvo.length) return avisar('Não há cultos neste mês.', false)
+    setGerandoImg(true)
+    try {
+      const r = await compartilharImagens(await gerarImagensEscala(cultosAlvo.map(paraImagem)), nome)
+      if (r === 'baixado') avisar('Imagem baixada. Envie pelo WhatsApp.')
+    } catch (e) { avisar((e as Error).message, false) }
+    setGerandoImg(false)
   }
 
   const lista = filtrarMes(acessiveis, filtro.mes)
@@ -230,6 +288,11 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
                         <li key={e.id}>
                           <Avatar nome={m.nome} foto={m.foto_url} tam={32} />
                           <span><b>{m.nome}</b><small>{e.funcao}</small></span>
+                          {lider && !editando && (
+                            <button className="g subst-btn" onClick={() => setSubst({ item: e, novoId: '', motivo: '' })} aria-label={`Substituir ${m.nome}`}>
+                              <Icone nome="desfazer" />Substituir
+                            </button>
+                          )}
                         </li>
                       )
                     })}
@@ -260,6 +323,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
             {lider && (
               <div className="culto-rodape">
                 <button className="g" onClick={() => copiarResumo(c)}><Icone nome="copiar" />Copiar resumo para o WhatsApp</button>
+                <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem([c], `escala-${c.data}`)}><Icone nome="imagem" />{gerandoImg ? 'Gerando...' : 'Compartilhar imagem'}</button>
               </div>
             )}
 
@@ -352,6 +416,13 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
 
       <div className="com-mes">
         <SeletorMes datas={acessiveis.map(c => c.data)} mes={filtro.mes} onMes={filtro.setMes} />
+        {lider && lista.length > 0 && (
+          <div className="add">
+            <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem(lista, `escala-${filtro.mes}`)}>
+              <Icone nome="imagem" />{gerandoImg ? 'Gerando imagem...' : 'Compartilhar o mês como imagem'}
+            </button>
+          </div>
+        )}
         <div className="sanfona">
           {lista.length === 0 && (
             <p className="empty">
@@ -361,6 +432,33 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
           {lista.map(c => <div key={c.id}>{card(c)}</div>)}
         </div>
       </div>
+
+      {subst && (
+        <div className="modal-fundo" onClick={() => !salvandoSubst && setSubst(null)}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="subst-t" onClick={e => e.stopPropagation()}>
+            <h2 id="subst-t">Substituir {membros.find(m => m.id === subst.item.membro_id)?.nome}</h2>
+            <p className="empty" style={{ marginTop: 0 }}>Função: <b>{subst.item.funcao}</b>. A troca fica registrada no relatório de substituições.</p>
+            <label className="fld">Quem entra
+              <select value={subst.novoId} onChange={e => setSubst({ ...subst, novoId: e.target.value })}>
+                <option value="">Escolha…</option>
+                {candidatosSubst.map(m => {
+                  const d = cultos.find(c => c.id === subst.item.culto_id)?.data
+                  const ind = !!d && indisp.some(i => i.membro_id === m.id && i.data === d)
+                  return <option key={m.id} value={m.id}>{m.nome}{ind ? ' (indisponível)' : ''}</option>
+                })}
+              </select>
+            </label>
+            {candidatosSubst.length === 0 && <p className="empty">Ninguém mais está cadastrado em {subst.item.funcao}. Marque em Equipe → editar.</p>}
+            <label className="fld">Motivo (opcional)
+              <input value={subst.motivo} maxLength={120} placeholder="Ex.: viagem, doença…" onChange={e => setSubst({ ...subst, motivo: e.target.value })} />
+            </label>
+            <div className="add">
+              <button className="p" disabled={!subst.novoId || salvandoSubst} onClick={confirmarSubstituicao}>{salvandoSubst ? 'Salvando...' : 'Substituir'}</button>
+              <button className="g" disabled={salvandoSubst} onClick={() => setSubst(null)}>Cancelar</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }

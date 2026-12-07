@@ -62,23 +62,77 @@ const ehLinhaAcordes = (l: Letra[]) => {
   return tk.every(x => ACORDE.test(x.t))
 }
 
+type ItemPdf = { x: number; y: number; w: number; s: string }
+
+/** Procura a "calha" entre duas colunas: faixa vertical sem texto no meio da página.
+ *  Itens que atravessam a calha só são aceitos no topo (título). Retorna a posição x da calha ou null. */
+export function acharCalha(itens: ItemPdf[], larg: number, alt: number): number | null {
+  if (itens.length < 12) return null
+  const topo = alt * 0.88
+  const corpo = itens.filter(i => i.y < topo)
+  let melhor: { x: number; folga: number } | null = null
+  for (let x = larg * 0.3; x <= larg * 0.7; x += 2) {
+    if (corpo.some(i => i.x < x && i.x + i.w > x)) continue // alguém atravessa: não é calha
+    const esq = corpo.filter(i => i.x + i.w <= x), dir = corpo.filter(i => i.x >= x)
+    if (esq.length < 6 || dir.length < 6) continue
+    const folga = Math.min(...dir.map(i => i.x)) - Math.max(...esq.map(i => i.x + i.w))
+    if (folga >= 10 && (!melhor || folga > melhor.folga)) melhor = { x: x, folga }
+  }
+  if (!melhor) return null
+  // posição central da folga
+  const esq = corpo.filter(i => i.x + i.w <= melhor!.x), dir = corpo.filter(i => i.x >= melhor!.x)
+  return (Math.max(...esq.map(i => i.x + i.w)) + Math.min(...dir.map(i => i.x))) / 2
+}
+
+/** Agrupa itens em linhas (mesma altura), de cima para baixo. */
+function emLinhas(itens: ItemPdf[]): Letra[][] {
+  const porY: { y: number; itens: { x: number; w: number; s: string }[] }[] = []
+  for (const it of itens) {
+    const g = porY.find(l => Math.abs(l.y - it.y) <= 2.5)
+    const item = { x: it.x, w: it.w, s: it.s }
+    if (g) g.itens.push(item); else porY.push({ y: it.y, itens: [item] })
+  }
+  porY.sort((a, b) => b.y - a.y)
+  // PDF não guarda linhas vazias: um espaço bem maior que o normal entre linhas indica quebra de estrofe
+  const gaps = porY.slice(1).map((l, i) => porY[i].y - l.y).sort((x, y) => x - y)
+  const tipico = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 0
+  const saida: Letra[][] = []
+  porY.forEach((l, i) => {
+    if (i > 0 && tipico > 0 && porY[i - 1].y - l.y > tipico * 1.7) saida.push([])
+    saida.push(montarLinha(l.itens))
+  })
+  return saida
+}
+
 export async function pdfParaCifra(dados: Uint8Array) {
   const pdf = await getDocument({ data: dados, useSystemFonts: true, verbosity: 0 }).promise
   const linhas: Letra[][] = []
   let caracteres = 0
+  let colunasDetectadas = 0
   for (let p = 1; p <= pdf.numPages; p++) {
-    const { items } = await (await pdf.getPage(p)).getTextContent()
-    const porY: { y: number; itens: { x: number; w: number; s: string }[] }[] = []
+    const pagina = await pdf.getPage(p)
+    const [, , larg, alt] = pagina.view
+    const { items } = await pagina.getTextContent()
+    const todos: ItemPdf[] = []
     for (const it of items as any[]) {
       const s: string = it.str ?? ''
       if (!s.trim()) continue
       caracteres += s.length
-      const y = it.transform[5]
-      const g = porY.find(l => Math.abs(l.y - y) <= 2.5)
-      const item = { x: it.transform[4], w: it.width ?? s.length * 5, s }
-      if (g) g.itens.push(item); else porY.push({ y, itens: [item] })
+      todos.push({ x: it.transform[4], y: it.transform[5], w: it.width ?? s.length * 5, s })
     }
-    porY.sort((a, b) => b.y - a.y).forEach(l => linhas.push(montarLinha(l.itens)))
+    const calha = acharCalha(todos, larg, alt)
+    if (calha === null) {
+      emLinhas(todos).forEach(l => linhas.push(l))
+    } else {
+      colunasDetectadas++
+      // título (itens que atravessam a calha no topo) -> coluna da esquerda -> coluna da direita
+      const cabecalho = todos.filter(i => i.x < calha && i.x + i.w > calha)
+      const esq = todos.filter(i => !cabecalho.includes(i) && i.x + i.w / 2 < calha)
+      const dir = todos.filter(i => !cabecalho.includes(i) && i.x + i.w / 2 >= calha)
+      emLinhas(cabecalho).forEach(l => linhas.push(l))
+      const sep = () => { const v: Letra[] & { suave?: boolean } = []; v.suave = true; linhas.push(v) } // separa sem abrir linha em branco
+      sep(); emLinhas(esq).forEach(l => linhas.push(l)); sep(); emLinhas(dir).forEach(l => linhas.push(l))
+    }
     linhas.push([]) // quebra entre páginas
   }
 
@@ -86,7 +140,7 @@ export async function pdfParaCifra(dados: Uint8Array) {
   const acordes: string[] = []
   for (let i = 0; i < linhas.length; i++) {
     const l = linhas[i]
-    if (!l.length) { if (out.length && out[out.length - 1] !== '') out.push(''); continue }
+    if (!l.length) { if (!(l as any).suave && out.length && out[out.length - 1] !== '') out.push(''); continue }
     if (!ehLinhaAcordes(l)) { out.push(texto(l).trim()); continue }
     const tk = tokens(l)
     acordes.push(...tk.map(x => x.t))
@@ -106,5 +160,5 @@ export async function pdfParaCifra(dados: Uint8Array) {
     i++
   }
   const cifra = out.join('\n').replace(/\n{3,}/g, '\n\n').trim()
-  return { cifra, acordes, caracteres, tom: estimarTom(acordes) }
+  return { cifra, acordes, caracteres, colunas: colunasDetectadas, tom: estimarTom(acordes) }
 }
