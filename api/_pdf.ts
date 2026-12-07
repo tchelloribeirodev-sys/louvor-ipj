@@ -1,4 +1,7 @@
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+// @ts-ignore — sem tipos; importar o worker explicitamente faz a Vercel incluí-lo no pacote da função
+import * as pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.mjs'
+;(globalThis as any).pdfjsWorker = pdfWorker // o pdf.js usa este worker em vez de procurar o arquivo em disco
 
 /* ---------- acordes e tom (mesma lógica do scripts/importar-drive.ts) ---------- */
 const ACORDE = /^[A-G][#b]?(?:m|maj|min|dim|aug|sus|add|M|\d|[#b+()\-°])*(?:\/[A-G][#b]?\d*)?$/

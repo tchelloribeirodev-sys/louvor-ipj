@@ -266,13 +266,14 @@ export default function GerarEscala({ onIrParaEscala }: { onIrParaEscala: () => 
       !(await confirmar(
         'Alguns cultos selecionados já possuem escala cadastrada e serão substituídos pela nova sugestão.',
         'Substituir escala existente?',
+        'Substituir',
       ))
     ) {
       return
     }
 
     if (conflitos.some(c => /indisponibilidade/.test(c)) &&
-      !(await confirmar('Há pessoas escaladas em datas em que marcaram indisponibilidade (veja os avisos). Aplicar mesmo assim?', 'Aplicar com indisponíveis?'))) {
+      !(await confirmar('Há pessoas escaladas em datas em que marcaram indisponibilidade (veja os avisos). Aplicar mesmo assim?', 'Aplicar com indisponíveis?', 'Aplicar mesmo assim'))) {
       return
     }
 

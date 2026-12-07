@@ -127,7 +127,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
 
   async function salvarEscala() {
     const ind = [...new Set(rascunho.filter(x => indisponivel(x.membro_id)).map(x => membros.find(m => m.id === x.membro_id)?.nome ?? ''))]
-    if (ind.length && !(await confirmar(`${ind.join(', ')} marcou(aram) indisponibilidade nesta data. Salvar mesmo assim?`, 'Escalar indisponível?'))) return
+    if (ind.length && !(await confirmar(`${ind.join(', ')} marcou(aram) indisponibilidade nesta data. Salvar mesmo assim?`, 'Escalar indisponível?', 'Salvar mesmo assim'))) return
     const tirar = escala.filter(e => !rascunho.some(r => r.funcao === e.funcao && r.membro_id === e.membro_id))
     const por = rascunho.filter(r => !escala.some(e => e.funcao === r.funcao && e.membro_id === r.membro_id))
     if (tirar.length) {
@@ -221,7 +221,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
       if (item.funcao === 'Bateria' && naEscala('Vocal')) avisosS.push(`${novo.nome} já canta neste culto e quem toca bateria não canta.`)
     }
     if (item.funcao === 'Vocal' && naEscala('Bateria')) avisosS.push(`${novo.nome} toca bateria neste culto e não canta no mesmo dia.`)
-    if (avisosS.length && !(await confirmar(avisosS.join('\n') + '\nSubstituir mesmo assim?', 'Substituir com conflito?'))) return
+    if (avisosS.length && !(await confirmar(avisosS.join('\n') + '\nSubstituir mesmo assim?', 'Substituir com conflito?', 'Substituir'))) return
     setSalvandoSubst(true)
     const up = await supabase.from('escala').update({ membro_id: novoId }).eq('id', item.id)
     if (up.error) { setSalvandoSubst(false); return avisar(up.error.message, false) }

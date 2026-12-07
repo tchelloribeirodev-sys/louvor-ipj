@@ -157,7 +157,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
   const [analisando, setAnalisando] = useState(false)
   async function analisarPdf() {
     if (!ed) return
-    if (ed.cifra.trim() && !(await confirmar('A cifra atual será substituída pelo resultado da análise (ainda dá para cancelar sem salvar).', 'Substituir a cifra?'))) return
+    if (ed.cifra.trim() && !(await confirmar('A cifra atual será substituída pelo resultado da análise (ainda dá para cancelar sem salvar).', 'Substituir a cifra?', 'Substituir'))) return
     setAnalisando(true)
     try {
       const r = await api<{ cifra: string; tom: string | null; alternativa: string | null; confiavel: boolean; acordes: number }>('analisar-pdf', 'POST', { url: ed.pdf_url.trim() })
