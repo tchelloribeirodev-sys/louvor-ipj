@@ -5,7 +5,7 @@ const NOTAS = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']
 const PRESETS: Record<string, { rotulo: string; cordas: { n: string; midi: number }[] }> = {
   cromatico: { rotulo: 'Cromático', cordas: [] },
   violao: { rotulo: 'Violão / Guitarra', cordas: [{ n: 'E2', midi: 40 }, { n: 'A2', midi: 45 }, { n: 'D3', midi: 50 }, { n: 'G3', midi: 55 }, { n: 'B3', midi: 59 }, { n: 'E4', midi: 64 }] },
-  baixo: { rotulo: 'Baixo (4 cordas)', cordas: [{ n: 'E1', midi: 28 }, { n: 'A1', midi: 33 }, { n: 'D2', midi: 38 }, { n: 'G2', midi: 43 }] },
+  baixo: { rotulo: 'Baixo (5 cordas)', cordas: [{ n: 'B0', midi: 23 }, { n: 'E1', midi: 28 }, { n: 'A1', midi: 33 }, { n: 'D2', midi: 38 }, { n: 'G2', midi: 43 }] },
   ukulele: { rotulo: 'Ukulele', cordas: [{ n: 'G4', midi: 67 }, { n: 'C4', midi: 60 }, { n: 'E4', midi: 64 }, { n: 'A4', midi: 69 }] },
 }
 
@@ -66,16 +66,17 @@ export default function Afinador() {
       ctxRef.current = ctxRef.current ?? new Ctx()
       const ctx = ctxRef.current!
       await ctx.resume()
-      const an = ctx.createAnalyser(); an.fftSize = 4096
+      const an = ctx.createAnalyser(); an.fftSize = 8192
       ctx.createMediaStreamSource(stream).connect(an)
       const buf = new Float32Array(an.fftSize)
+      const baixoBuf = () => modoRef.current === 'baixo' ? buf : buf.subarray(buf.length - 4096) // baixo grave precisa de janela maior
       setAtivo(true)
       const volta = (ts: number) => {
         raf.current = requestAnimationFrame(volta)
         if (ts - ultimo.current < 70) return // ~14 leituras por segundo
         ultimo.current = ts
         an.getFloatTimeDomainData(buf)
-        const hz = yin(buf, ctx.sampleRate)
+        const hz = yin(baixoBuf(), ctx.sampleRate)
         if (!hz || hz < 25 || hz > 2000) return
         const midiExato = 69 + 12 * Math.log2(hz / a4Ref.current)
         let alvo = Math.round(midiExato)
@@ -97,12 +98,33 @@ export default function Afinador() {
     ctxRef.current = ctxRef.current ?? new Ctx()
     const ctx = ctxRef.current!
     await ctx.resume()
-    const o = ctx.createOscillator(), g = ctx.createGain()
-    o.type = 'triangle'; o.frequency.value = a4 * 2 ** ((midi - 69) / 12)
-    g.gain.setValueAtTime(0.0001, ctx.currentTime)
-    g.gain.exponentialRampToValueAtTime(0.5, ctx.currentTime + 0.03)
-    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 2.2)
-    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 2.3)
+    const hz = a4 * 2 ** ((midi - 69) / 12)
+    const baixo = modo === 'baixo'
+    const dur = baixo ? 5 : 4
+    const fs = ctx.sampleRate
+    const N = Math.max(2, Math.round(fs / hz))
+    const out = ctx.createBuffer(1, Math.floor(fs * dur), fs)
+    const d = out.getChannelData(0)
+    // Karplus-Strong: corda dedilhada. Ruído filtrado circula num atraso com perda → timbre de corda que decai.
+    const linha = new Float32Array(N)
+    let lp = 0
+    for (let i = 0; i < N; i++) { const r = Math.random() * 2 - 1; lp = baixo ? lp + 0.35 * (r - lp) : lp + 0.7 * (r - lp); linha[i] = lp }
+    const perda = baixo ? 0.9985 : 0.997
+    let k = 0
+    for (let i = 0; i < d.length; i++) {
+      const prox = linha[(k + 1) % N]
+      d[i] = linha[k]
+      linha[k] = perda * 0.5 * (linha[k] + prox)
+      k = (k + 1) % N
+    }
+    let pico = 0
+    for (let i = 0; i < d.length; i++) pico = Math.max(pico, Math.abs(d[i]))
+    const ganho = pico ? 0.8 / pico : 1
+    const fim = Math.floor(fs * 0.15)
+    for (let i = 0; i < d.length; i++) d[i] *= ganho * (i > d.length - fim ? (d.length - i) / fim : 1)
+    const src = ctx.createBufferSource(), g = ctx.createGain()
+    src.buffer = out; g.gain.value = baixo ? 1 : 0.9
+    src.connect(g).connect(ctx.destination); src.start()
   }
 
   const nomeNota = (m: number) => `${NOTAS[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 1}`
