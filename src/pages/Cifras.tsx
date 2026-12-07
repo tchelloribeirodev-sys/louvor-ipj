@@ -31,6 +31,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
   const [filtro, setFiltro] = useState<string>('Todas')
   const [fonte, setFonte] = useState(0.95)
   const [ed, setEd] = useState<Edicao | null>(null)
+  const [prevAberta, setPrevAberta] = useState(false)
   const [salvando, setSalvando] = useState(false)
   const [erro, setErro] = useState('')
   const [vel, setVel] = useState(0) // rolagem automática: 0 desligada, 1 lenta, 2 média, 3 rápida
@@ -252,6 +253,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
         {ed ? (
           <>
             <h2>{ed.id ? 'Editar música' : 'Nova música'}</h2>
+            <div className={'ed-grid' + (prevAberta && ed.cifra.trim() ? ' dois' : '')}>
             <div className="f">
               <label className="fld">Categoria
                 <select value={ed.categoria} onChange={e => setEd({ ...ed, categoria: e.target.value })}>
@@ -289,16 +291,17 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
                   onChange={e => setEd({ ...ed, cifra: e.target.value })} />
               </label>
               <p className="dica">Escreva o acorde entre colchetes, logo antes da sílaba: <code>Adorad[D]or</code>. Ao salvar, o acorde aparece alinhado em cima da sílaba. Títulos de parte ficam assim: <code>[Refrão]</code>.</p>
-              {ed.cifra.trim() && (
-                <details className="previa">
-                  <summary>Pré-visualizar como vai aparecer</summary>
-                  <pre className="chart">
-                    {transporCifra(ed.cifra, ed.tom, ed.tom).split('\n').map((l, i) => (
-                      <span key={i} className={ehSecao(l) ? 'sec' : ehLinhaDeAcordes(l) ? 'c' : undefined}>{l + '\n'}</span>
-                    ))}
-                  </pre>
-                </details>
-              )}
+            </div>
+        {ed.cifra.trim() && (
+          <details className="previa" open={prevAberta} onToggle={e => setPrevAberta((e.target as HTMLDetailsElement).open)}>
+            <summary>Pré-visualizar como vai aparecer</summary>
+            <pre className="chart">
+              {transporCifra(ed.cifra, ed.tom, ed.tom).split('\n').map((l, i) => (
+                <span key={i} className={ehSecao(l) ? 'sec' : ehLinhaDeAcordes(l) ? 'c' : undefined}>{l + '\n'}</span>
+              ))}
+            </pre>
+          </details>
+        )}
             </div>
             <div className="add">
               <button className="p" onClick={salvar} disabled={salvando}><Icone nome="salvar" />{salvando ? 'Salvando...' : 'Salvar'}</button>

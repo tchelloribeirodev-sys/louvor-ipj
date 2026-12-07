@@ -4,7 +4,7 @@ import { admin, ErroHttp } from './_lib.js'
 
 // GET  (agendado pela Vercel, 1x/dia): avisa quem está escalado nos cultos dos próximos DIAS_ANTES dias
 //      (padrão 2). Cultos cuja escala saiu em cima da hora entram no próximo disparo; ninguém recebe duas vezes.
-// POST { teste: true } (líder logado): manda uma notificação de teste para os aparelhos dele.
+// POST { teste: true } (qualquer membro logado): manda uma notificação de teste para os aparelhos dele.
 function configurar() {
   const { VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT } = process.env
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) throw new ErroHttp(500, 'Defina VAPID_PUBLIC_KEY e VAPID_PRIVATE_KEY na Vercel.')
@@ -13,11 +13,13 @@ function configurar() {
 
 type Insc = { id: string; membro_id: string; endpoint: string; p256dh: string; auth: string }
 
+let ultimoErro = ''
 async function enviar(i: Insc, payload: object) {
   try {
     await webpush.sendNotification({ endpoint: i.endpoint, keys: { p256dh: i.p256dh, auth: i.auth } }, JSON.stringify(payload), { TTL: 60 * 60 * 24 })
     return true
   } catch (e: any) {
+    ultimoErro = `${e?.statusCode ?? ''} ${String(e?.body ?? e?.message ?? '').slice(0, 160)}`.trim()
     if (e?.statusCode === 404 || e?.statusCode === 410) await admin.from('push_inscricoes').delete().eq('id', i.id) // aparelho saiu
     return false
   }
@@ -37,11 +39,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const { data: u } = await admin.auth.getUser(token)
       if (!u.user) throw new ErroHttp(401, 'Sessão inválida.')
       const { data: m } = await admin.from('membros').select('id, lider').eq('user_id', u.user.id).maybeSingle()
-      if (!m?.lider) throw new ErroHttp(403, 'Apenas líderes podem enviar teste.')
+      if (!m) throw new ErroHttp(403, 'Sessão sem membro vinculado.')
       const { data: ins } = await admin.from('push_inscricoes').select('*').eq('membro_id', m.id)
       let enviados = 0
       for (const i of (ins ?? []) as Insc[]) if (await enviar(i, { titulo: 'Louvor IPJ', corpo: 'Teste: os lembretes de escala estão funcionando.', tag: 'teste' })) enviados++
-      return res.json({ enviados })
+      return res.json({ enviados, inscritos: (ins ?? []).length, erro: enviados ? '' : ultimoErro })
     }
 
     if (req.method !== 'GET') throw new ErroHttp(405, 'Método não permitido.')

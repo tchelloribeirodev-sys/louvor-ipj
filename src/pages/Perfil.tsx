@@ -25,12 +25,8 @@ export default function Perfil({ userId, email, lider = false }: { userId: strin
           <p style={{ margin: '0 0 1rem' }}><b>{m.nome}</b><br /><small>{email ?? m.email}</small></p>
           <FotoMembro membro={m} tam={72} aoMudar={url => setM({ ...m, foto_url: url })} />
           <InstalarApp variante="perfil" />
-          {lider && (
-            <>
-              <OfflineStatus userId={userId} />
-              <LembretesPush membroId={m.id} lider={lider} />
-            </>
-          )}
+          {lider && <OfflineStatus userId={userId} />}
+          <LembretesPush membroId={m.id} />
         </>
       )}
     </section>

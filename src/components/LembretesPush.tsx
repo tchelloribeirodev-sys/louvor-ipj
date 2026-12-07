@@ -11,7 +11,7 @@ const TEXTO: Partial<Record<EstadoPush, string>> = {
   negado: 'As notificações estão bloqueadas. Libere nas configurações do navegador ou do aparelho e volte aqui.',
 }
 
-export default function LembretesPush({ membroId, lider }: { membroId: string; lider: boolean }) {
+export default function LembretesPush({ membroId }: { membroId: string }) {
   const [estado, setEstado] = useState<EstadoPush | null>(null)
   const [ocupado, setOcupado] = useState(false)
   useEffect(() => { estadoPush().then(setEstado).catch(() => setEstado('sem-suporte')) }, [])
@@ -28,7 +28,8 @@ export default function LembretesPush({ membroId, lider }: { membroId: string; l
 
   async function testar() {
     setOcupado(true)
-    try { const r = await api<{ enviados: number }>('lembretes', 'POST', { teste: true }); avisar(r.enviados ? 'Teste enviado.' : 'Nenhum aparelho seu está inscrito.', !!r.enviados) }
+    try { const r = await api<{ enviados: number; inscritos: number; erro?: string }>('lembretes', 'POST', { teste: true })
+      avisar(r.enviados ? 'Teste enviado.' : !r.inscritos ? 'Nenhum aparelho seu está inscrito. Desative e ative os lembretes de novo.' : `O servidor não conseguiu enviar${r.erro ? ` (${r.erro})` : ''}. Confira se as chaves VAPID da Vercel são o par da chave pública usada no app.`, !!r.enviados) }
     catch (e) { avisar((e as Error).message, false) }
     setOcupado(false)
   }
@@ -43,7 +44,7 @@ export default function LembretesPush({ membroId, lider }: { membroId: string; l
           <button className={estado === 'ativo' ? 'g' : 'p'} onClick={alternar} disabled={ocupado}>
             <Icone nome={estado === 'ativo' ? 'fechar' : 'mais'} />{estado === 'ativo' ? 'Desativar neste aparelho' : 'Ativar lembretes neste aparelho'}
           </button>
-          {estado === 'ativo' && lider && <button className="g" onClick={testar} disabled={ocupado}><Icone nome="enviar" />Enviar teste</button>}
+          {estado === 'ativo' && <button className="g" onClick={testar} disabled={ocupado}><Icone nome="enviar" />Enviar teste</button>}
         </div>
       )}
     </div>
