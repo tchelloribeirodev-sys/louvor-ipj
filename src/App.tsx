@@ -10,6 +10,7 @@ import Cifras, { type CifraInicial } from './pages/Cifras'
 import Historico from './pages/Historico'
 import Perfil from './pages/Perfil'
 import Inicio from './pages/Inicio'
+import { useOcupado } from './components/Botao'
 import Logo from './components/Logo'
 import Avatar from './components/Avatar'
 import Confirmar from './components/Confirmar'
@@ -52,10 +53,14 @@ function Login() {
   const [senha, setSenha] = useState('')
   const [erro, setErro] = useState('')
 
+  const [entrando, rodar] = useOcupado()
   async function entrar(e: FormEvent) {
     e.preventDefault()
-    const { error } = await supabase.auth.signInWithPassword({ email, password: senha })
-    if (error) setErro(traduzirErroLogin(error))
+    setErro('')
+    await rodar(async () => {
+      const { error } = await supabase.auth.signInWithPassword({ email, password: senha })
+      if (error) setErro(traduzirErroLogin(error))
+    })
   }
 
   return (
@@ -70,7 +75,7 @@ function Login() {
           <input type="email" placeholder="E-mail" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required />
           <SenhaInput placeholder="Senha" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="current-password" required />
           {erro && <p className="erro" role="alert">{erro}</p>}
-          <button className="p" type="submit">Entrar</button>
+          <button className="p" type="submit" disabled={entrando}>{entrando ? 'Entrando...' : 'Entrar'}</button>
         </form>
       </section>
     </div>
@@ -82,13 +87,17 @@ function TrocarSenha() {
   const [senha, setSenha] = useState('')
   const [conf, setConf] = useState('')
   const [erro, setErro] = useState('')
+  const [salvando, rodar] = useOcupado()
 
   async function salvar(e: FormEvent) {
     e.preventDefault()
     if (senha.length < 8) return setErro('Use pelo menos 8 caracteres.')
     if (senha !== conf) return setErro('As senhas não conferem.')
-    const { error } = await supabase.auth.updateUser({ password: senha, data: { trocar_senha: false } })
-    if (error) setErro(error.message)
+    setErro('')
+    await rodar(async () => {
+      const { error } = await supabase.auth.updateUser({ password: senha, data: { trocar_senha: false } })
+      if (error) setErro(error.message)
+    })
   }
 
   return (
@@ -103,8 +112,8 @@ function TrocarSenha() {
           <SenhaInput placeholder="Nova senha" value={senha} onChange={e => setSenha(e.target.value)} autoComplete="new-password" required />
           <SenhaInput placeholder="Repita a nova senha" value={conf} onChange={e => setConf(e.target.value)} autoComplete="new-password" required />
           {erro && <p className="erro" role="alert">{erro}</p>}
-          <button className="p" type="submit">Salvar e entrar</button>
-          <button className="g" type="button" onClick={() => supabase.auth.signOut()}>Sair</button>
+          <button className="p" type="submit" disabled={salvando}>{salvando ? 'Salvando...' : 'Salvar e entrar'}</button>
+          <button className="g" type="button" disabled={salvando} onClick={() => supabase.auth.signOut()}>Sair</button>
         </form>
       </section>
     </div>

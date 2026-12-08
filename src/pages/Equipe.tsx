@@ -247,7 +247,7 @@ export default function Equipe() {
                     <Icone nome="enviar" />{ocupado === m.id ? 'Enviando...' : m.convite_enviado_em ? 'Reenviar convite' : 'Enviar convite'}
                   </button>
                 )}
-                <button className="g perigo" disabled={ocupado === m.id || !!editando} onClick={() => excluir(m)}><Icone nome="lixeira" />Excluir</button>
+                <button className="g perigo" disabled={ocupado === m.id || !!editando} onClick={() => excluir(m)}><Icone nome="lixeira" />{ocupado === m.id ? 'Aguarde...' : 'Excluir'}</button>
               </div>
             </div>
           ))}

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Botao from '../components/Botao'
 import { supabase } from '../lib/supabase'
 import Icone from '../components/Icone'
 import { baixarImagens, compartilharImagens, gerarImagensEscala, type CultoImg } from '../lib/imagemEscala'
@@ -324,9 +325,9 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
 
             {lider && (
               <div className="culto-rodape">
-                <button className="g" onClick={() => copiarResumo(c)}><Icone nome="copiar" />Copiar resumo para o WhatsApp</button>
+                <Botao className="g" ocupado="Copiando..." onClick={() => copiarResumo(c)}><Icone nome="copiar" />Copiar resumo para o WhatsApp</Botao>
                 <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem([c], `escala-${c.data}`)}><Icone nome="imagem" />{gerandoImg ? 'Gerando...' : 'Compartilhar imagem'}</button>
-                <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem([c], `escala-${c.data}`, true)}><Icone nome="salvar" />Salvar imagem</button>
+                <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem([c], `escala-${c.data}`, true)}><Icone nome="salvar" />{gerandoImg ? 'Gerando...' : 'Salvar imagem'}</button>
               </div>
             )}
 
@@ -387,9 +388,9 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
                       )}
                     </div>
                     <div className="add" style={{ marginTop: '.9rem' }}>
-                      <button className="p" onClick={salvarEscala}><Icone nome="salvar" />Salvar</button>
+                      <Botao className="p" ocupado="Salvando..." onClick={salvarEscala}><Icone nome="salvar" />Salvar</Botao>
                       <button className="g" onClick={() => setEditando(false)}><Icone nome="fechar" />Cancelar</button>
-                      <button className="g d" style={{ marginLeft: 'auto' }} onClick={excluirCulto}><Icone nome="lixeira" />Excluir este culto</button>
+                      <Botao className="g d" style={{ marginLeft: 'auto' }} ocupado="Excluindo..." onClick={excluirCulto}><Icone nome="lixeira" />Excluir este culto</Botao>
                     </div>
                   </>
                 )}
@@ -412,7 +413,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
             <input type="date" aria-label="Data" value={nova.data} onChange={e => setNova({ ...nova, data: e.target.value })} />
             <input placeholder="Título (ex.: Ensaio de sábado)" aria-label="Título" value={nova.titulo}
               onChange={e => setNova({ ...nova, titulo: e.target.value })} />
-            <button className="p" onClick={criarCulto}><Icone nome="mais" />Adicionar culto</button>
+            <Botao className="p" ocupado="Adicionando..." onClick={criarCulto}><Icone nome="mais" />Adicionar culto</Botao>
           </div>
         </section>
       )}
@@ -425,7 +426,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
               <Icone nome="imagem" />{gerandoImg ? 'Gerando imagem...' : 'Compartilhar o mês como imagem'}
             </button>
             <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem(lista, `escala-${filtro.mes}`, true)}>
-              <Icone nome="salvar" />Salvar o mês como imagem
+              <Icone nome="salvar" />{gerandoImg ? 'Gerando imagem...' : 'Salvar o mês como imagem'}
             </button>
           </div>
         )}

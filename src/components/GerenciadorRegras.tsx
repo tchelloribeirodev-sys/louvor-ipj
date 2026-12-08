@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import Botao from './Botao'
 import { supabase } from '../lib/supabase'
 import type { Membro, RegraEscala, TipoRegra } from '../types'
 import Icone from './Icone'
@@ -222,13 +223,13 @@ export default function GerenciadorRegras({
                 {r.ativo ? 'Ativa' : 'Inativa'}
               </span>
               <div className="acoes">
-                <button type="button" className="g" onClick={() => alternarAtiva(r)}>
+                <Botao type="button" className="g" ocupado="Aguarde..." onClick={() => alternarAtiva(r)}>
                   {r.ativo ? 'Desativar' : 'Ativar'}
-                </button>
-                <button type="button" className="g perigo" onClick={() => excluir(r)}>
+                </Botao>
+                <Botao type="button" className="g perigo" ocupado="Excluindo..." onClick={() => excluir(r)}>
                   <Icone nome="lixeira" />
                   Excluir
-                </button>
+                </Botao>
               </div>
             </div>
           )

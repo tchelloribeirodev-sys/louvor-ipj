@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Botao from '../components/Botao'
 import { confirmar } from '../components/Confirmar'
 import Esqueleto from '../components/Esqueleto'
 import Icone from '../components/Icone'
@@ -341,7 +342,7 @@ export default function Cifras({ lider, inicial }: { lider: boolean; inicial: Ci
               {sel.link_url && <a className="g" href={sel.link_url} target="_blank" rel="noopener noreferrer"><Icone nome="play" />Link</a>}
               {sel.pdf_url && <a className="g" href={sel.pdf_url} target="_blank" rel="noopener noreferrer"><Icone nome="pdf" />PDF</a>}
               {lider && <button className="g" onClick={editar}><Icone nome="editar" />Alterar</button>}
-              {lider && <button className="g d" onClick={excluir}><Icone nome="lixeira" />Excluir</button>}
+              {lider && <Botao className="g d" ocupado="Excluindo..." onClick={excluir}><Icone nome="lixeira" />Excluir</Botao>}
             </div>
             {sel.cifra.trim() ? (
               <pre className="chart" style={{ fontSize: `${fonte}rem` }}>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Icone from './Icone'
+import Botao from './Botao'
 import type { Musica } from '../types'
 
 const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -8,7 +9,7 @@ const norm = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 export default function EscolherMusica({ musicas, rotulo, onAdicionar }: {
   musicas: Musica[]
   rotulo?: (m: Musica) => string
-  onAdicionar: (m: Musica) => void
+  onAdicionar: (m: Musica) => void | Promise<void>
 }) {
   const [busca, setBusca] = useState('')
   const [sel, setSel] = useState('')
@@ -23,7 +24,7 @@ export default function EscolherMusica({ musicas, rotulo, onAdicionar }: {
         {lista.length === 0 && <option value="">Nenhuma música encontrada</option>}
         {lista.map(m => <option key={m.id} value={m.id}>{rotulo ? rotulo(m) : m.titulo}</option>)}
       </select>
-      <button className="p" disabled={!atual} onClick={() => { if (atual) { onAdicionar(atual); setSel('') } }}><Icone nome="mais" />Adicionar</button>
+      <Botao className="p" disabled={!atual} ocupado="Adicionando..." onClick={async () => { if (atual) { await onAdicionar(atual); setSel('') } }}><Icone nome="mais" />Adicionar</Botao>
     </div>
   )
 }

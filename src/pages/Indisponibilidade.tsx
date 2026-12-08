@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import Botao from '../components/Botao'
 import { supabase } from '../lib/supabase'
 import type { Culto, Indisponibilidade, Membro } from '../types'
 import Icone from '../components/Icone'
@@ -217,10 +218,10 @@ export default function Indisponibilidades({
                 <small>{item.motivo || 'Sem motivo informado'}</small>
               </span>
               <div className="acoes">
-                <button type="button" className="g perigo" onClick={() => remover(item)}>
+                <Botao type="button" className="g perigo" ocupado="Removendo..." onClick={() => remover(item)}>
                   <Icone nome="lixeira" />
                   Remover
-                </button>
+                </Botao>
               </div>
             </div>
           ))}

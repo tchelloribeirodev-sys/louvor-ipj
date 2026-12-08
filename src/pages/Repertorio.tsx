@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Botao from '../components/Botao'
 import Esqueleto from '../components/Esqueleto'
 import Icone from '../components/Icone'
 import SeletorMes, { filtrarMes, useFiltroMes } from '../components/SeletorMes'
@@ -194,9 +195,9 @@ export default function Repertorio({ lider, verTudo, membroId, onAbrirCifra }: {
                     <button className="g" onClick={() => onAbrirCifra(m.id, it.tom, itens.map(x => ({ id: x.musica_id, tom: x.tom })), culto ? `${culto.titulo} · ${fmtData(culto.data)}` : undefined)}><Icone nome="nota" />Cifra</button>
                     {m.pdf_url && <a className="g" href={m.pdf_url} target="_blank" rel="noopener noreferrer"><Icone nome="pdf" />PDF</a>}
                     {lider && <>
-                      <button className="g" onClick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir"><Icone nome="cima" /></button>
-                      <button className="g" onClick={() => mover(i, 1)} disabled={i === itens.length - 1} aria-label="Descer"><Icone nome="baixo" /></button>
-                      <button className="g d" onClick={() => remover(it.id)}><Icone nome="lixeira" />Remover</button>
+                      <Botao className="g" onClick={() => mover(i, -1)} disabled={i === 0} aria-label="Subir"><Icone nome="cima" /></Botao>
+                      <Botao className="g" onClick={() => mover(i, 1)} disabled={i === itens.length - 1} aria-label="Descer"><Icone nome="baixo" /></Botao>
+                      <Botao className="g d" ocupado="Removendo..." onClick={() => remover(it.id)}><Icone nome="lixeira" />Remover</Botao>
                     </>}
                   </div>
                 </li>
