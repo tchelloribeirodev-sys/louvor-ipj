@@ -198,6 +198,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
   }
 
   const [gerandoImg, setGerandoImg] = useState(false)
+  const celular = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches // toque = celular/tablet: compartilhar; mouse = desktop: salvar
 
   // Substituição de um membro já escalado (fica registrada para o relatório)
   const [subst, setSubst] = useState<{ item: EscalaItem; novoId: string; motivo: string } | null>(null)
@@ -326,8 +327,6 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
             {lider && (
               <div className="culto-rodape">
                 <Botao className="g" ocupado="Copiando..." onClick={() => copiarResumo(c)}><Icone nome="copiar" />Copiar resumo para o WhatsApp</Botao>
-                <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem([c], `escala-${c.data}`)}><Icone nome="imagem" />{gerandoImg ? 'Gerando...' : 'Compartilhar imagem'}</button>
-                <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem([c], `escala-${c.data}`, true)}><Icone nome="salvar" />{gerandoImg ? 'Gerando...' : 'Salvar imagem'}</button>
               </div>
             )}
 
@@ -422,11 +421,9 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
         <SeletorMes datas={acessiveis.map(c => c.data)} mes={filtro.mes} onMes={filtro.setMes} />
         {lider && lista.length > 0 && (
           <div className="add">
-            <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem(lista, `escala-${filtro.mes}`)}>
-              <Icone nome="imagem" />{gerandoImg ? 'Gerando imagem...' : 'Compartilhar o mês como imagem'}
-            </button>
-            <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem(lista, `escala-${filtro.mes}`, true)}>
-              <Icone nome="salvar" />{gerandoImg ? 'Gerando imagem...' : 'Salvar o mês como imagem'}
+            <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem(lista, `escala-${filtro.mes}`, !celular)}>
+              <Icone nome={celular ? 'imagem' : 'salvar'} />
+              {gerandoImg ? 'Gerando imagem...' : celular ? 'Compartilhar o mês como imagem' : 'Salvar o mês como imagem'}
             </button>
           </div>
         )}
