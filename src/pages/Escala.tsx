@@ -23,6 +23,9 @@ const partes = (d: string) => {
   }
 }
 
+/** Só o primeiro nome (imagem e resumo do WhatsApp). */
+const primeiroNome = (n: string) => n.trim().split(/\s+/)[0]
+
 export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lider: boolean; verTudo: boolean; membroId: string | null; onAbrirCifra: (id: string, tom: string, sequencia?: { id: string; tom: string }[], rotulo?: string) => void }) {
   const [cultos, setCultos] = useState<Culto[]>([])
   const [membros, setMembros] = useState<Membro[]>([])
@@ -187,7 +190,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
   async function copiarResumo(c: Culto) {
     const porFuncao = FUNCOES.map(f => {
       const nomes = todas.filter(e => e.culto_id === c.id && e.funcao === f.nome)
-        .map(e => membros.find(m => m.id === e.membro_id)?.nome).filter(Boolean)
+        .map(e => nomeCurto(e.membro_id)).filter(Boolean)
       return nomes.length ? `• ${f.nome}: ${nomes.join(', ')}` : null
     }).filter(Boolean)
     const mus = musicasDe(c.id).map((x, i) => `${i + 1}. ${x.m!.titulo}`)
@@ -197,6 +200,16 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
     catch { avisar('Não foi possível copiar neste navegador.', false) }
   }
 
+  // Primeiro nome; se outra pessoa que também toca/canta tem o mesmo primeiro nome, acrescenta a inicial do sobrenome
+  const nomeCurto = (id: string) => {
+    const m = membros.find(x => x.id === id)
+    if (!m) return ''
+    const prim = primeiroNome(m.nome)
+    const atuantes = (x: Membro) => [...vocais].some(k => k.startsWith(x.id + '|'))
+    const repetido = membros.some(o => o.id !== m.id && atuantes(o) && primeiroNome(o.nome).toLowerCase() === prim.toLowerCase())
+    const sobre = m.nome.trim().split(/\s+/).slice(1).pop()
+    return repetido && atuantes(m) && sobre ? `${prim} ${sobre[0].toUpperCase()}.` : prim
+  }
   const [gerandoImg, setGerandoImg] = useState(false)
   const celular = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches // toque = celular/tablet: compartilhar; mouse = desktop: salvar
 
@@ -237,7 +250,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
   }
   const paraImagem = (c: Culto): CultoImg => {
     const nomes = (f: string) => todas.filter(e => e.culto_id === c.id && e.funcao === f)
-      .map(e => membros.find(m => m.id === e.membro_id)?.nome).filter(Boolean) as string[]
+      .map(e => nomeCurto(e.membro_id)).filter(Boolean) as string[]
     return {
       data: c.data, titulo: c.titulo,
       instrumentos: { Bateria: nomes('Bateria'), Baixo: nomes('Baixo'), Violão: nomes('Violão'), Teclado: nomes('Teclado'), Guitarra: nomes('Guitarra') },
