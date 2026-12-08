@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../lib/supabase'
 import Icone from '../components/Icone'
-import { compartilharImagens, gerarImagensEscala, type CultoImg } from '../lib/imagemEscala'
+import { baixarImagens, compartilharImagens, gerarImagensEscala, type CultoImg } from '../lib/imagemEscala'
 import { confirmar } from '../components/Confirmar'
 import { avisar } from '../components/Avisos'
 import Avatar, { GrupoAvatares } from '../components/Avatar'
@@ -243,11 +243,13 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
       musicas: musicasDe(c.id).map(x => x.m!.titulo),
     }
   }
-  async function compartilharImagem(cultosAlvo: Culto[], nome: string) {
+  async function compartilharImagem(cultosAlvo: Culto[], nome: string, salvar = false) {
     if (!cultosAlvo.length) return avisar('Não há cultos neste mês.', false)
     setGerandoImg(true)
     try {
-      const r = await compartilharImagens(await gerarImagensEscala(cultosAlvo.map(paraImagem)), nome)
+      const blobs = await gerarImagensEscala(cultosAlvo.map(paraImagem))
+      if (salvar) { baixarImagens(blobs, nome); avisar(blobs.length > 1 ? 'Imagens salvas na pasta de downloads.' : 'Imagem salva na pasta de downloads.'); setGerandoImg(false); return }
+      const r = await compartilharImagens(blobs, nome)
       if (r === 'baixado') avisar('Imagem baixada. Envie pelo WhatsApp.')
     } catch (e) { avisar((e as Error).message, false) }
     setGerandoImg(false)
@@ -324,6 +326,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
               <div className="culto-rodape">
                 <button className="g" onClick={() => copiarResumo(c)}><Icone nome="copiar" />Copiar resumo para o WhatsApp</button>
                 <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem([c], `escala-${c.data}`)}><Icone nome="imagem" />{gerandoImg ? 'Gerando...' : 'Compartilhar imagem'}</button>
+                <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem([c], `escala-${c.data}`, true)}><Icone nome="salvar" />Salvar imagem</button>
               </div>
             )}
 
@@ -420,6 +423,9 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
           <div className="add">
             <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem(lista, `escala-${filtro.mes}`)}>
               <Icone nome="imagem" />{gerandoImg ? 'Gerando imagem...' : 'Compartilhar o mês como imagem'}
+            </button>
+            <button className="g" disabled={gerandoImg} onClick={() => compartilharImagem(lista, `escala-${filtro.mes}`, true)}>
+              <Icone nome="salvar" />Salvar o mês como imagem
             </button>
           </div>
         )}

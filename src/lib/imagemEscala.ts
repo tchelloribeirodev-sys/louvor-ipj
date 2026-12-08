@@ -124,11 +124,20 @@ export async function compartilharImagens(blobs: Blob[], nomeBase: string) {
     try { await nav.share({ files: arquivos, title: 'Escala Louvor IPJ' }); return 'compartilhado' as const }
     catch (e) { if ((e as DOMException).name === 'AbortError') return 'cancelado' as const }
   }
-  arquivos.forEach(f => {
+  baixarArquivos(arquivos)
+  return 'baixado' as const
+}
+
+function baixarArquivos(arquivos: File[]) {
+  arquivos.forEach((f, i) => setTimeout(() => {
     const a = document.createElement('a')
     a.href = URL.createObjectURL(f); a.download = f.name
     document.body.appendChild(a); a.click(); a.remove()
     setTimeout(() => URL.revokeObjectURL(a.href), 4000)
-  })
-  return 'baixado' as const
+  }, i * 300)) // pequeno intervalo: o navegador bloqueia vários downloads simultâneos
+}
+
+/** Salva as imagens como arquivos PNG (sem abrir o compartilhamento). */
+export function baixarImagens(blobs: Blob[], nomeBase: string) {
+  baixarArquivos(blobs.map((b, i) => new File([b], `${nomeBase}${blobs.length > 1 ? `-${i + 1}` : ''}.png`, { type: 'image/png' })))
 }
