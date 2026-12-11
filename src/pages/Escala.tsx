@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { baixarIcs, urlGoogleAgenda, urlOutlookAgenda, type EventoAgenda } from '../lib/agenda'
 import Botao from '../components/Botao'
 import { supabase } from '../lib/supabase'
 import Icone from '../components/Icone'
@@ -210,6 +211,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
     const sobre = m.nome.trim().split(/\s+/).slice(1).pop()
     return repetido && atuantes(m) && sobre ? `${prim} ${sobre[0].toUpperCase()}.` : prim
   }
+  const [menuAgenda, setMenuAgenda] = useState<string | null>(null)
   const [gerandoImg, setGerandoImg] = useState(false)
   const celular = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches // toque = celular/tablet: compartilhar; mouse = desktop: salvar
 
@@ -271,6 +273,17 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
   }
 
   const lista = filtrarMes(acessiveis, filtro.mes)
+
+  const eventoDe = (c: Culto): EventoAgenda => {
+    const eq = todas.filter(e => e.culto_id === c.id)
+    const meu = eq.filter(e => e.membro_id === membroId).map(e => e.funcao)
+    const equipe = eq.map(e => `${membros.find(m => m.id === e.membro_id)?.nome ?? ''} (${e.funcao})`).join(', ')
+    const rep = musicasDe(c.id).map(({ item, m }, i) => `${i + 1}. ${m!.titulo} (${item.tom})`).join('\n')
+    return {
+      titulo: `Louvor: ${c.titulo}`, data: c.data,
+      descricao: [meu.length ? `Você: ${meu.join(', ')}` : '', equipe && `Equipe: ${equipe}`, rep && `Repertório:\n${rep}`].filter(Boolean).join('\n\n'),
+    }
+  }
 
   const card = (c: Culto) => {
     const aberto = c.id === cultoId
@@ -335,6 +348,18 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
                   </ol>
                 )}
               </div>
+            </div>
+
+            <div className="culto-rodape" style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+              <button className="g" aria-expanded={menuAgenda === c.id} onClick={() => setMenuAgenda(menuAgenda === c.id ? null : c.id)}><Icone nome="Escala" />Adicionar ao calendário</button>
+              {menuAgenda === c.id && (
+                <div className="chips" role="menu" aria-label="Escolha o aplicativo de calendário">
+                  <a className="chip" role="menuitem" href={urlGoogleAgenda(eventoDe(c))} target="_blank" rel="noopener noreferrer" onClick={() => setMenuAgenda(null)}>Google Agenda</a>
+                  <button className="chip" role="menuitem" onClick={() => { baixarIcs([eventoDe(c)], `culto-${c.data}`); setMenuAgenda(null) }}>Apple (iPhone / Mac)</button>
+                  <a className="chip" role="menuitem" href={urlOutlookAgenda(eventoDe(c))} target="_blank" rel="noopener noreferrer" onClick={() => setMenuAgenda(null)}>Outlook</a>
+                  <button className="chip" role="menuitem" onClick={() => { baixarIcs([eventoDe(c)], `culto-${c.data}`); setMenuAgenda(null) }}>Outro (arquivo .ics)</button>
+                </div>
+              )}
             </div>
 
             {lider && (
