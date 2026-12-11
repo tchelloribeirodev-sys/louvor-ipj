@@ -98,8 +98,9 @@ export default function Afinador() {
     ctxRef.current = ctxRef.current ?? new Ctx()
     const ctx = ctxRef.current!
     await ctx.resume()
-    const hz = a4 * 2 ** ((midi - 69) / 12)
     const baixo = modo === 'baixo'
+    // Baixo: a nota de referência toca uma oitava acima (mais audível no alto-falante); a leitura do microfone continua na altura real
+    const hz = a4 * 2 ** ((midi + (baixo ? 12 : 0) - 69) / 12)
     const dur = baixo ? 5 : 4
     const fs = ctx.sampleRate
     const N = Math.max(2, Math.round(fs / hz))
