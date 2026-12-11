@@ -2,7 +2,7 @@ export interface EventoAgenda { titulo: string; data: string; descricao: string 
 
 const diaSeguinte = (d: string) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10) }
 const comp = (d: string) => d.replaceAll('-', '')
-const esc = (t: string) => t.replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
+const esc = (t: string) => t.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n')
 
 /** Link que abre o Google Agenda já com o evento preenchido (dia inteiro). */
 export function urlGoogleAgenda(e: EventoAgenda) {
