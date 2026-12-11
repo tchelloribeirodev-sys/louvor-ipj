@@ -278,7 +278,7 @@ export default function Escala({ lider, verTudo, membroId, onAbrirCifra }: { lid
     const eq = todas.filter(e => e.culto_id === c.id)
     const meu = eq.filter(e => e.membro_id === membroId).map(e => e.funcao)
     const equipe = eq.map(e => `${membros.find(m => m.id === e.membro_id)?.nome ?? ''} (${e.funcao})`).join(', ')
-    const rep = musicasDe(c.id).map(({ item, m }, i) => `${i + 1}. ${m!.titulo} (${item.tom})`).join('\n')
+    const rep = musicasDe(c.id).map(({ m }, i) => `${i + 1}. ${m!.titulo}`).join('\n')
     return {
       titulo: `Louvor: ${c.titulo}`, data: c.data,
       descricao: [meu.length ? `Você: ${meu.join(', ')}` : '', equipe && `Equipe: ${equipe}`, rep && `Repertório:\n${rep}`].filter(Boolean).join('\n\n'),
